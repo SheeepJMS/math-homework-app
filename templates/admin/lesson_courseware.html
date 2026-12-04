@@ -22,7 +22,14 @@
             <ul class="list-group list-group-flush mb-4">
                 {% for cw in courseware_files %}
                 <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <span><i class="fas fa-file-powerpoint text-primary me-2"></i>{{ cw.filename }}</span>
+                    <span>
+                        {% if cw.filename.lower().endswith('.pdf') %}
+                        <i class="fas fa-file-pdf text-danger me-2"></i>
+                        {% else %}
+                        <i class="fas fa-file-powerpoint text-primary me-2"></i>
+                        {% endif %}
+                        {{ cw.filename }}
+                    </span>
                     <span class="text-muted small">{{ cw.uploaded_at.strftime('%Y-%m-%d %H:%M') }}</span>
                     <a href="{{ url_for('download_courseware', courseware_id=cw.id) }}" class="btn btn-primary btn-sm" download>
                         <i class="fas fa-download"></i> 下载
@@ -39,7 +46,8 @@
             <form action="{{ url_for('upload_courseware', lesson_id=lesson.id) }}" method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="col-auto">
-                    <input type="file" name="courseware" accept=".ppt,.pptx" required class="form-control">
+                    <input type="file" name="courseware" accept=".ppt,.pptx,.pdf,application/pdf" required class="form-control">
+                    <div class="form-text">支持 PPT、PPTX、PDF</div>
                 </div>
                 <div class="col-auto">
                     <button type="submit" class="btn btn-primary"><i class="fas fa-upload"></i> 上传</button>

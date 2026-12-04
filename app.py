@@ -3832,8 +3832,9 @@ class CoursewareFile(db.Model):
 def upload_courseware(lesson_id):
     lesson = Lesson.query.get_or_404(lesson_id)
     file = request.files.get('courseware')
-    if not file or not (file.filename.endswith('.ppt') or file.filename.endswith('.pptx')):
-        flash('请上传PPT文件', 'error')
+    ext = os.path.splitext((file.filename if file else '') or '')[1].lower()
+    if not file or ext not in ('.ppt', '.pptx', '.pdf'):
+        flash('请上传 PPT 或 PDF 文件', 'error')
         return redirect(url_for('admin_lessons'))
     filename = secure_filename(file.filename)
     # 上传到 Cloudinary
