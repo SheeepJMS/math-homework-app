@@ -234,15 +234,18 @@
     <div class="modal-dialog modal-dialog-scrollable modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">已激活课件 · 点击停用</h5>
+                <h5 class="modal-title">已激活课件 · 点击查看学生</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
                 <div id="activeLessonsList" class="list-group list-group-flush">
                     {% for lesson in lessons if lesson.is_active %}
-                    <div class="list-group-item d-flex justify-content-between align-items-center py-3" data-lesson-id="{{ lesson.id }}">
-                        <span class="fw-medium">{{ lesson.title }}</span>
-                        <button type="button" class="btn btn-warning btn-sm toggle-status-btn" data-lesson-id="{{ lesson.id }}">
+                    <div class="list-group-item d-flex justify-content-between align-items-center py-3 gap-3" data-lesson-id="{{ lesson.id }}">
+                        <a href="{{ url_for('lesson_students', lesson_id=lesson.id) }}" class="active-lesson-link fw-medium flex-grow-1">
+                            {{ lesson.title }}
+                            <span class="active-lesson-hint"><i class="fas fa-users"></i> 学生</span>
+                        </a>
+                        <button type="button" class="btn btn-warning btn-sm toggle-status-btn flex-shrink-0" data-lesson-id="{{ lesson.id }}">
                             <i class="fas fa-pause"></i> 停用
                         </button>
                     </div>
@@ -467,6 +470,32 @@
 
 .lesson-actions .btn-group .fas {
     font-size: 0.8rem;
+}
+
+.active-lesson-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    color: inherit;
+    text-decoration: none;
+    min-width: 0;
+    padding: 0.15rem 0;
+}
+
+.active-lesson-link:hover {
+    color: #0d6efd;
+}
+
+.active-lesson-hint {
+    flex-shrink: 0;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: #0d6efd;
+}
+
+.active-lesson-link:hover .active-lesson-hint {
+    text-decoration: underline;
 }
 
 .badge {
