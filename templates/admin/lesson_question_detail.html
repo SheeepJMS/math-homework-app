@@ -1,0 +1,245 @@
+{% extends "admin/base.html" %}
+
+{% block title %}第{{ question.question_number }}题 - {{ lesson.title }}{% endblock %}
+
+{% block content %}
+<div class="container mt-4 mb-5">
+    <a href="{{ url_for('lesson_students', lesson_id=lesson.id) }}" class="btn btn-outline-secondary mb-3">
+        <i class="fas fa-arrow-left"></i> 返回学生完成情况
+    </a>
+    <h2 class="mb-4">{{ lesson.title }} · 第{{ question.question_number }}题</h2>
+
+    <div class="card question-card mb-4">
+        <div class="card-header d-flex align-items-center gap-2">
+            <h5 class="mb-0">第{{ question.question_number }}题</h5>
+            <span class="question-type-badge type-{{ question.type }}">
+                {% if question.type == 'choice' %}选择题
+                {% elif question.type == 'fill' %}填空题
+                {% else %}证明题{% endif %}
+            </span>
+        </div>
+        <div class="card-body">
+            <div class="row g-4">
+                <div class="col-lg-6">
+                    <h6 class="section-title"><i class="fas fa-question-circle me-2"></i>试题</h6>
+                    {% if exam_images %}
+                        {% for src in exam_images %}
+                        <div class="question-image-container">
+                            <img src="{{ src }}" class="question-figure" alt="第{{ question.question_number }}题试题">
+                        </div>
+                        {% endfor %}
+                    {% elif question.content and question.content != '题目内容待补充' %}
+                        <div class="question-image-container question-text">{{ question.content }}</div>
+                    {% else %}
+                        <div class="question-image-container text-muted">暂无试题图片</div>
+                    {% endif %}
+                    <div class="answer-info">
+                        <div class="standard-answer"><strong>标准答案：</strong> {{ question.answer }}</div>
+                    </div>
+                </div>
+                <div class="col-lg-6">
+                    <h6 class="section-title"><i class="fas fa-book-open me-2"></i>解析</h6>
+                    {% if explanation_images %}
+                        {% for src in explanation_images %}
+                        <div class="explanation-image-container">
+                            <img src="{{ src }}" class="question-figure" alt="第{{ question.question_number }}题解析">
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="explanation-image-container text-muted">暂无解析图片</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-2">
+        <div class="col-md-4">
+            <div class="metric-card">
+                <div class="metric-value">{{ answered_count }}</div>
+                <div class="metric-label">答题人数</div>
+                <div class="metric-note">写下答案的学生，不含空答和「不会做」</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="metric-card">
+                <div class="metric-value">{{ answer_rate }}%</div>
+                <div class="metric-label">答题率</div>
+                <div class="metric-note">{{ answered_count }} / 应交 {{ assigned_count }} 人（已交 {{ completed_count }}）</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="metric-card">
+                <div class="metric-value">{% if correct_rate is not none %}{{ correct_rate }}%{% else %}—{% endif %}</div>
+                <div class="metric-label">正确率</div>
+                <div class="metric-note">答对 {{ correct_count }} / 答题 {{ answered_count }} 人</div>
+            </div>
+        </div>
+    </div>
+    <p class="text-muted small mb-4">交了作业但这一题答错、空着或选了「不会做」，都算在错误名单里。完全没交这份作业的学生单独列出。</p>
+
+    <div class="row g-3">
+        <div class="col-lg-4">
+            <div class="roster-card">
+                <h5 class="roster-title text-success">正确的学生 <span class="roster-count">{{ correct_students|length }}</span></h5>
+                <div class="list-group list-group-flush">
+                    {% for row in correct_students %}
+                    <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                        <a href="{{ url_for('student_dashboard_admin', user_id=row.id) }}" class="student-name">{{ row.username }}</a>
+                        {% if row.status == 'blank' %}
+                        <span class="badge bg-secondary">未作答</span>
+                        {% elif row.status == 'idk' %}
+                        <span class="badge bg-warning text-dark">不会做</span>
+                        {% else %}
+                        <span class="answer-chip answer-ok">{{ row.answer }}</span>
+                        {% endif %}
+                    </div>
+                    {% else %}
+                    <div class="list-group-item text-muted">暂无答对的学生</div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="roster-card">
+                <h5 class="roster-title text-danger">错误的学生 <span class="roster-count">{{ wrong_students|length }}</span></h5>
+                <p class="roster-hint">含未作答</p>
+                <div class="list-group list-group-flush">
+                    {% for row in wrong_students %}
+                    <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                        <a href="{{ url_for('student_dashboard_admin', user_id=row.id) }}" class="student-name">{{ row.username }}</a>
+                        {% if row.status == 'blank' %}
+                        <span class="badge bg-secondary">未作答</span>
+                        {% elif row.status == 'idk' %}
+                        <span class="badge bg-warning text-dark">不会做</span>
+                        {% else %}
+                        <span class="answer-chip answer-bad">{{ row.answer }}</span>
+                        {% endif %}
+                    </div>
+                    {% else %}
+                    <div class="list-group-item text-muted">没有答错或未作答的学生</div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="roster-card">
+                <h5 class="roster-title text-secondary">没做作业 <span class="roster-count">{{ not_completed|length }}</span></h5>
+                <div class="list-group list-group-flush">
+                    {% for row in not_completed %}
+                    <div class="list-group-item d-flex justify-content-between align-items-center">
+                        <a href="{{ url_for('student_dashboard_admin', user_id=row.id) }}" class="student-name">{{ row.username }}</a>
+                        <span class="unhappy-face">😢</span>
+                    </div>
+                    {% else %}
+                    <div class="list-group-item text-muted">所有学生都已交作业</div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.section-title {
+    color: #495057;
+    margin-bottom: 1rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 2px solid #e9ecef;
+}
+.question-card {
+    border: none;
+    border-radius: 10px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.08);
+}
+.question-image-container,
+.explanation-image-container {
+    background: #f8f9fa;
+    padding: 15px;
+    border-radius: 8px;
+    text-align: center;
+    margin-bottom: 1rem;
+}
+.question-figure {
+    max-width: 100%;
+    height: auto;
+}
+.question-text {
+    text-align: left;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.answer-info {
+    background: #f8f9fa;
+    padding: 15px;
+    border-radius: 8px;
+}
+.standard-answer {
+    color: #28a745;
+    word-break: break-word;
+}
+.question-type-badge {
+    padding: 4px 8px;
+    border-radius: 12px;
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+.type-choice { background-color: #e3f2fd; color: #1976d2; }
+.type-fill { background-color: #f3e5f5; color: #7b1fa2; }
+.type-proof { background-color: #fff3e0; color: #f57c00; }
+.metric-card,
+.roster-card {
+    background: #fff;
+    border-radius: 10px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.08);
+    padding: 18px 16px;
+    height: 100%;
+}
+.metric-value {
+    font-size: 2rem;
+    font-weight: 700;
+    color: #212529;
+    line-height: 1.1;
+}
+.metric-label {
+    font-weight: 600;
+    margin-top: 4px;
+}
+.metric-note,
+.roster-hint {
+    color: #6c757d;
+    font-size: 0.85rem;
+    margin-top: 6px;
+    margin-bottom: 0;
+}
+.roster-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin-bottom: 0.75rem;
+}
+.roster-count {
+    font-weight: 600;
+    color: #6c757d;
+}
+.student-name {
+    font-weight: 600;
+    color: #333;
+    text-decoration: none;
+    word-break: break-word;
+}
+.student-name:hover {
+    color: #0d6efd;
+}
+.answer-chip {
+    max-width: 55%;
+    text-align: right;
+    word-break: break-word;
+    font-size: 0.9rem;
+}
+.answer-ok { color: #198754; }
+.answer-bad { color: #dc3545; }
+.unhappy-face {
+    font-size: 1.25rem;
+}
+</style>
+{% endblock %}

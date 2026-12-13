@@ -3934,26 +3934,67 @@ def edit_user(user_id):
 
     return redirect(url_for('admin_users'))
 
-@app.route('/admin/lesson/<int:lesson_id>/students')
-@admin_required
-def lesson_students(lesson_id):
-    lesson = Lesson.query.get_or_404(lesson_id)
-    # 获取所有班级的学生
-    students = []
+def _lesson_completion_groups(lesson):
+    """班级里的学生分成已完成、未完成。未完成不含已停用账号。"""
+    seen = {}
     for c in lesson.classes:
-        students.extend(c.users)
-    students = list(set(students))  # 去重
-    # 查询已完成该课程的学生（草稿不算完成）
+        for student in c.users:
+            seen[student.id] = student
+    students = list(seen.values())
     completed_histories = (
-        QuizHistory.query.filter_by(lesson_id=lesson_id)
+        QuizHistory.query.filter_by(lesson_id=lesson.id)
         .filter(_quiz_completed_filter())
         .all()
     )
     _auto_upgrade_fill_grades(completed_histories)
-    completed_students = set(h.user for h in completed_histories)
-    completed = [s for s in students if s in completed_students]
-    # 未完成：过滤掉已被停用（未激活）的学生
-    not_completed = [s for s in students if s not in completed_students and getattr(s, 'is_active', True)]
+    completed_user_ids = {h.user_id for h in completed_histories}
+    completed = [s for s in students if s.id in completed_user_ids]
+    not_completed = [
+        s for s in students
+        if s.id not in completed_user_ids and getattr(s, 'is_active', True)
+    ]
+    return completed, not_completed, completed_histories
+
+
+def _first_completed_quiz_by_user(histories):
+    """每个学生只保留最早一次已提交记录，和成绩页口径一致。"""
+    chosen = {}
+    for history in histories:
+        current = chosen.get(history.user_id)
+        if current is None:
+            chosen[history.user_id] = history
+            continue
+        current_at = current.completed_at or datetime.min
+        history_at = history.completed_at or datetime.min
+        if history_at < current_at or (history_at == current_at and history.id < current.id):
+            chosen[history.user_id] = history
+    return chosen
+
+
+def _answer_attempt_status(raw):
+    """空答和「不会做」不算实际作答。"""
+    text = (raw or '').strip()
+    if not text:
+        return 'blank', '未作答'
+    if text.upper() == 'IDK':
+        return 'idk', '不会做'
+    return 'answered', text
+
+
+def _format_percent(part, whole):
+    if not whole:
+        return None
+    value = round(part * 100.0 / whole, 1)
+    if value == int(value):
+        return str(int(value))
+    return f'{value:.1f}'
+
+
+@app.route('/admin/lesson/<int:lesson_id>/students')
+@admin_required
+def lesson_students(lesson_id):
+    lesson = Lesson.query.get_or_404(lesson_id)
+    completed, not_completed, completed_histories = _lesson_completion_groups(lesson)
 
     # 统计每个已完成学生的得分
     completed_scores = []
@@ -3994,6 +4035,90 @@ def lesson_students(lesson_id):
         })
 
     return render_template('admin/students.html', lesson=lesson, completed_scores=completed_scores, not_completed=not_completed, question_stats=question_stats)
+
+
+@app.route('/admin/lesson/<int:lesson_id>/question/<int:question_number>')
+@admin_required
+def admin_lesson_question_detail(lesson_id, question_number):
+    """单题：题干、解析，以及答对、答错（含未作答）、未交作业名单。"""
+    lesson = Lesson.query.get_or_404(lesson_id)
+    question = Question.query.filter_by(
+        lesson_id=lesson_id,
+        question_number=question_number,
+    ).first_or_404()
+
+    completed, not_completed, completed_histories = _lesson_completion_groups(lesson)
+    quiz_by_user = _first_completed_quiz_by_user(completed_histories)
+    quiz_ids = [quiz.id for quiz in quiz_by_user.values()]
+    answer_by_quiz = {}
+    if quiz_ids:
+        for user_answer in UserAnswer.query.filter(
+            UserAnswer.question_id == question.id,
+            UserAnswer.quiz_history_id.in_(quiz_ids),
+        ).all():
+            previous = answer_by_quiz.get(user_answer.quiz_history_id)
+            if previous is None or user_answer.id > previous.id:
+                answer_by_quiz[user_answer.quiz_history_id] = user_answer
+
+    correct_students = []
+    wrong_students = []
+    answered_count = 0
+    for student in sorted(completed, key=lambda s: (s.username or '').lower()):
+        quiz = quiz_by_user.get(student.id)
+        user_answer = answer_by_quiz.get(quiz.id) if quiz else None
+        status, label = _answer_attempt_status(user_answer.answer if user_answer else None)
+        row = {
+            'id': student.id,
+            'username': student.username,
+            'status': status,
+            'answer': label,
+        }
+        if user_answer and user_answer.is_correct:
+            correct_students.append(row)
+        else:
+            if status == 'answered':
+                row['status'] = 'wrong'
+            wrong_students.append(row)
+        if status == 'answered':
+            answered_count += 1
+
+    assigned_count = len(completed) + len(not_completed)
+    correct_count = sum(1 for row in correct_students if row['status'] == 'answered')
+    exam_images = [
+        f.path for f in ExamFile.query.filter_by(
+            lesson_id=lesson_id,
+            page_number=question.question_number,
+        ).order_by(ExamFile.id).all()
+        if f.path
+    ]
+    explanation_images = [
+        f.path for f in ExplanationFile.query.filter_by(
+            lesson_id=lesson_id,
+            page_number=question.question_number,
+        ).order_by(ExplanationFile.id).all()
+        if f.path
+    ]
+    not_completed_rows = [
+        {'id': student.id, 'username': student.username}
+        for student in sorted(not_completed, key=lambda s: (s.username or '').lower())
+    ]
+
+    return render_template(
+        'admin/lesson_question_detail.html',
+        lesson=lesson,
+        question=question,
+        exam_images=exam_images,
+        explanation_images=explanation_images,
+        correct_students=correct_students,
+        wrong_students=wrong_students,
+        not_completed=not_completed_rows,
+        answered_count=answered_count,
+        assigned_count=assigned_count,
+        completed_count=len(completed),
+        correct_count=correct_count,
+        answer_rate=_format_percent(answered_count, assigned_count) or '0',
+        correct_rate=_format_percent(correct_count, answered_count),
+    )
 
 
 @app.route('/admin/lesson/<int:lesson_id>/student/<int:user_id>/reset', methods=['POST'])

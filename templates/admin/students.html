@@ -55,6 +55,7 @@
 <!-- 题目得分率统计 -->
 <div class="mt-5">
     <h3>题目得分率统计</h3>
+    <p class="text-muted mb-3">点击某一题，查看题干、解析，以及答对、答错和未交作业的学生。</p>
     <div class="chart-container mb-4" style="max-width:800px; height:400px; margin:0 auto;">
         <h5 class="chart-title">题目得分率走势图</h5>
         <canvas id="successRateChart"></canvas>
@@ -76,8 +77,9 @@
                 </thead>
                 <tbody>
                     {% for stat in question_stats %}
-                    <tr class="question-row" data-type="{{ stat.type }}">
-                        <td><strong>第{{ stat.question_number }}题</strong></td>
+                    {% set detail_url = url_for('admin_lesson_question_detail', lesson_id=lesson.id, question_number=stat.question_number) %}
+                    <tr class="question-row question-row-link" data-type="{{ stat.type }}" data-href="{{ detail_url }}">
+                        <td><a href="{{ detail_url }}" class="question-detail-link"><strong>第{{ stat.question_number }}题</strong></a></td>
                         <td>
                             <span class="question-type-badge type-{{ stat.type }}">
                                 {% if stat.type == 'choice' %}选择题
@@ -249,6 +251,16 @@
     font-size: 1.5rem;
     margin-left: 8px;
 }
+.question-row-link {
+    cursor: pointer;
+}
+.question-detail-link {
+    color: #0d6efd;
+    text-decoration: none;
+}
+.question-row-link:hover .question-detail-link {
+    text-decoration: underline;
+}
 </style>
 
 <!-- 给 Chart.js 的数据用 JSON script 包裹，避免把 Jinja 片段直接塞进 JS 解析里导致 IDE 误报 -->
@@ -311,8 +323,17 @@ let successRateChart = new Chart(document.getElementById('successRateChart'), {
 });
 
 // 一键将某题标为全员正确（用于纠正标准答案导入/比对错误）
+document.querySelectorAll('tr.question-row-link').forEach(function(row) {
+    row.addEventListener('click', function(event) {
+        if (event.target.closest('button, a, form')) return;
+        var href = row.getAttribute('data-href');
+        if (href) window.location.href = href;
+    });
+});
+
 document.querySelectorAll('[data-fix-question]').forEach(function(btn){
-    btn.addEventListener('click', async function(){
+    btn.addEventListener('click', async function(event){
+        event.stopPropagation();
         const url = btn.getAttribute('data-url');
         const qn = btn.getAttribute('data-question-number');
         if (!url) return;
