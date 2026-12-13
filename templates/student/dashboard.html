@@ -77,26 +77,6 @@
         </div>
     </div>
 
-    <div class="card leaderboard-card">
-        <h2>班级徽章排行榜</h2>
-        <p class="leaderboard-note">同班同学按徽章等级排列。正确率达到 80% 记 1 次达标，每升一级要比上一级再多 1 次。</p>
-        {% if badge_leaderboard %}
-        <ol class="leaderboard">
-            {% for row in badge_leaderboard %}
-            <li class="leaderboard-row {% if row.is_me %}is-me{% endif %}">
-                <span class="leaderboard-rank">{{ row.rank }}</span>
-                <span class="leaderboard-icon" aria-hidden="true">{{ row.icon }}</span>
-                <span class="leaderboard-badge">{{ row.display_name }}</span>
-                <span class="leaderboard-user">{{ row.username }}</span>
-                <span class="leaderboard-score">达标 {{ row.achievements }}</span>
-            </li>
-            {% endfor %}
-        </ol>
-        {% else %}
-        <p class="text-muted mb-0">还没有可以排列的同班同学。</p>
-        {% endif %}
-    </div>
-
     <!-- 趋势图 -->
     <div class="card trend-card">
         <div class="trend-card-header">
@@ -346,71 +326,6 @@
     margin-top: 5px;
     font-size: 0.9em;
     animation: fadeIn 0.5s ease-in;
-}
-
-.leaderboard-card h2 {
-    margin-bottom: 0.35rem;
-}
-
-.leaderboard-note {
-    color: #6c757d;
-    font-size: 0.9rem;
-    margin-bottom: 0.75rem;
-}
-
-.leaderboard {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-}
-
-.leaderboard-row {
-    display: grid;
-    grid-template-columns: 2.2rem 2.4rem minmax(9rem, 1.4fr) minmax(6rem, 1fr) auto;
-    gap: 0.6rem;
-    align-items: center;
-    padding: 0.55rem 0.4rem;
-    border-bottom: 1px solid #f1f3f5;
-}
-
-.leaderboard-row.is-me {
-    background: #f3fbf4;
-    border-radius: 8px;
-}
-
-.leaderboard-rank {
-    font-weight: 700;
-    color: #495057;
-    text-align: center;
-}
-
-.leaderboard-icon {
-    font-size: 1.35rem;
-    text-align: center;
-}
-
-.leaderboard-badge {
-    font-weight: 700;
-    color: #212529;
-}
-
-.leaderboard-user {
-    color: #333;
-}
-
-.leaderboard-score {
-    color: #6c757d;
-    font-size: 0.85rem;
-    text-align: right;
-}
-
-@media (max-width: 640px) {
-    .leaderboard-row {
-        grid-template-columns: 1.8rem 2rem 1fr;
-    }
-    .leaderboard-score {
-        display: none;
-    }
 }
 
 @keyframes fadeIn {

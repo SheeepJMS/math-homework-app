@@ -343,36 +343,6 @@ def record_homework_badge(user, correct_rate):
     return reached
 
 
-def _class_badge_leaderboard(user):
-    """同班在读学生按徽章等级、达标次数排列。"""
-    if not user or not getattr(user, "class_id", None):
-        return []
-    students = (
-        User.query.filter_by(class_id=user.class_id, is_admin=False)
-        .filter(User.is_active.is_(True))
-        .all()
-    )
-    students.sort(key=lambda student: (
-        -(student.badge_level or 0),
-        -(student.achievement_count or 0),
-        (student.username or "").lower(),
-    ))
-    rows = []
-    for index, student in enumerate(students, start=1):
-        info = student.badge_info
-        rows.append({
-            "rank": index,
-            "username": student.username,
-            "is_me": student.id == user.id,
-            "icon": info["icon"],
-            "level_label": info["level_label"],
-            "name": info["name"],
-            "display_name": info["display_name"],
-            "achievements": info["achievements"],
-        })
-    return rows
-
-
 # 定义用户模型
 class User(UserMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -1665,8 +1635,7 @@ def student_dashboard():
                          trend_data=json.dumps(trend_data),
                          lessons=available_lessons,
                          in_progress_lesson_ids=in_progress_lesson_ids,
-                         recent_30d=_recent_30d_completion_stats(current_user.id),
-                         badge_leaderboard=_class_badge_leaderboard(current_user))
+                         recent_30d=_recent_30d_completion_stats(current_user.id))
 
 @app.route('/admin/lesson/<int:lesson_id>/kp_notes', methods=['POST'])
 @admin_required
@@ -3163,7 +3132,6 @@ def student_dashboard_admin(user_id):
                          lessons=available_lessons,
                          in_progress_lesson_ids=in_progress_lesson_ids,
                          recent_30d=_recent_30d_completion_stats(student.id),
-                         badge_leaderboard=_class_badge_leaderboard(student),
                          is_admin_view=True)  # 标记这是管理员视图
 
 @app.route('/student/wrong_questions')
