@@ -28,37 +28,22 @@
             </div>
         </div>
         <div class="badge-info">
-            <div class="badge-icon" title="{{ current_user.badge_info.name }}">
-                {% if current_user.badge_level == 0 %}
-                    <span class="cute-face">😊</span>
-                {% else %}
-                    {{ current_user.badge_info.icon }}
-                {% endif %}
+            <div class="badge-icon" title="{{ current_user.badge_info.display_name }}">
+                {{ current_user.badge_info.icon }}
             </div>
             <div class="badge-details">
-                {% if current_user.badge_level == 0 %}
-                    <div class="badge-name">新手冒险家</div>
-                    <div class="badge-progress">
-                        <div class="progress-bar">
-                            <div class="progress" style="width: 0%"></div>
-                        </div>
-                        <div class="progress-text">完成第一次测验即可获得徽章！</div>
+                <div class="badge-name">{{ current_user.badge_info.display_name }}</div>
+                <div class="badge-progress">
+                    <div class="progress-bar">
+                        <div class="progress" style="width: {{ current_user.badge_info.progress_percent }}%"></div>
                     </div>
-                    <div class="encouragement">准备好开始你的学习之旅了吗？</div>
-                {% else %}
-                    <div class="badge-name">{{ current_user.badge_info.name }}</div>
-                    <div class="badge-progress">
-                        <div class="progress-bar">
-                            <div class="progress" style="width: {{ (current_user.badge_info.achievements % 2) * 50 }}%"></div>
-                        </div>
-                        {% if current_user.badge_info.next_level_at %}
-                            <div class="progress-text">再获得 {{ current_user.badge_info.next_achievements_needed }} 个达标（80%以上）即可升级</div>
-                        {% else %}
-                            <div class="progress-text">Maximum level reached!</div>
-                        {% endif %}
-                    </div>
-                    <div class="encouragement">{{ current_user.badge_info.encouragement }}</div>
-                {% endif %}
+                    {% if current_user.badge_info.next_level_at %}
+                        <div class="progress-text">再获得 {{ current_user.badge_info.next_achievements_needed }} 个达标（80%以上）即可升到 {{ current_user.badge_info.next_display_name }}</div>
+                    {% else %}
+                        <div class="progress-text">已达到最高等级</div>
+                    {% endif %}
+                </div>
+                <div class="encouragement">{{ current_user.badge_info.encouragement }}</div>
             </div>
         </div>
         <div class="stats">
@@ -90,6 +75,26 @@
                 <span class="stat-unit">%</span>
             </div>
         </div>
+    </div>
+
+    <div class="card leaderboard-card">
+        <h2>班级徽章排行榜</h2>
+        <p class="leaderboard-note">同班同学按徽章等级排列。正确率达到 80% 记 1 次达标，每升一级要比上一级再多 1 次。</p>
+        {% if badge_leaderboard %}
+        <ol class="leaderboard">
+            {% for row in badge_leaderboard %}
+            <li class="leaderboard-row {% if row.is_me %}is-me{% endif %}">
+                <span class="leaderboard-rank">{{ row.rank }}</span>
+                <span class="leaderboard-icon" aria-hidden="true">{{ row.icon }}</span>
+                <span class="leaderboard-badge">{{ row.display_name }}</span>
+                <span class="leaderboard-user">{{ row.username }}</span>
+                <span class="leaderboard-score">达标 {{ row.achievements }}</span>
+            </li>
+            {% endfor %}
+        </ol>
+        {% else %}
+        <p class="text-muted mb-0">还没有可以排列的同班同学。</p>
+        {% endif %}
     </div>
 
     <!-- 趋势图 -->
@@ -341,6 +346,71 @@
     margin-top: 5px;
     font-size: 0.9em;
     animation: fadeIn 0.5s ease-in;
+}
+
+.leaderboard-card h2 {
+    margin-bottom: 0.35rem;
+}
+
+.leaderboard-note {
+    color: #6c757d;
+    font-size: 0.9rem;
+    margin-bottom: 0.75rem;
+}
+
+.leaderboard {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.leaderboard-row {
+    display: grid;
+    grid-template-columns: 2.2rem 2.4rem minmax(9rem, 1.4fr) minmax(6rem, 1fr) auto;
+    gap: 0.6rem;
+    align-items: center;
+    padding: 0.55rem 0.4rem;
+    border-bottom: 1px solid #f1f3f5;
+}
+
+.leaderboard-row.is-me {
+    background: #f3fbf4;
+    border-radius: 8px;
+}
+
+.leaderboard-rank {
+    font-weight: 700;
+    color: #495057;
+    text-align: center;
+}
+
+.leaderboard-icon {
+    font-size: 1.35rem;
+    text-align: center;
+}
+
+.leaderboard-badge {
+    font-weight: 700;
+    color: #212529;
+}
+
+.leaderboard-user {
+    color: #333;
+}
+
+.leaderboard-score {
+    color: #6c757d;
+    font-size: 0.85rem;
+    text-align: right;
+}
+
+@media (max-width: 640px) {
+    .leaderboard-row {
+        grid-template-columns: 1.8rem 2rem 1fr;
+    }
+    .leaderboard-score {
+        display: none;
+    }
 }
 
 @keyframes fadeIn {

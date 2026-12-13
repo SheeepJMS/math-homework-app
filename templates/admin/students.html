@@ -13,9 +13,10 @@
                         <span class="rank-badge me-3">
                             {% if loop.index == 1 %}🏅{% elif loop.index == 2 %}🥈{% elif loop.index == 3 %}🥉{% else %}{{ loop.index }}{% endif %}
                         </span>
-                        <span class="user-badge me-2" title="徽章等级 {{ item.student.badge_info.current_level }} · {{ item.student.badge_info.name }}">
+                        <span class="user-badge me-2" title="{{ item.student.badge_info.display_name }}">
                             {{ item.student.badge_info.icon }}
                         </span>
+                        <span class="badge-level-tag me-2">{{ item.student.badge_info.level_label }}</span>
                         <a href="{{ url_for('student_dashboard_admin', user_id=item.student.id) }}" class="student-name">{{ item.student.username }}</a>
                     </div>
                     <div class="d-flex align-items-center gap-2">
@@ -41,7 +42,11 @@
             <div class="list-group">
                 {% for student in not_completed %}
                 <div class="list-group-item d-flex justify-content-between align-items-center">
-                    <span>{{ student.username }}</span>
+                    <span class="d-flex align-items-center">
+                        <span class="user-badge me-2" title="{{ student.badge_info.display_name }}">{{ student.badge_info.icon }}</span>
+                        <span class="badge-level-tag me-2">{{ student.badge_info.level_label }}</span>
+                        <span>{{ student.username }}</span>
+                    </span>
                     <span class="unhappy-face">😢</span>
                 </div>
                 {% else %}
@@ -206,6 +211,14 @@
     width: 2.5rem;
     display: inline-block;
     text-align: center;
+}
+.badge-level-tag {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #0d6efd;
+    background: #e7f1ff;
+    border-radius: 999px;
+    padding: 0.1rem 0.45rem;
 }
 .user-badge {
     width: 2.2rem;

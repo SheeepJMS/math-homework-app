@@ -249,6 +249,130 @@ class Question(db.Model):
         db.UniqueConstraint('lesson_id', 'question_number', name='unique_question_number'),
     )
 
+# 徽章从 Lv0 起。升到下一级需要的达标次数 = 当前等级 + 1（Lv0→Lv1 要 1 次，Lv1→Lv2 要 2 次……）
+BADGE_PASS_RATE = 80
+BADGES = (
+    {"level": 0, "name": "Sprout", "icon": "🌱", "encouragement": "Ready to start your journey!"},
+    {"level": 1, "name": "Little Worm", "icon": "🐛", "encouragement": "Nice start!"},
+    {"level": 2, "name": "Butterfly", "icon": "🦋", "encouragement": "Keep it up!"},
+    {"level": 3, "name": "Python", "icon": "🐍", "encouragement": "You're growing stronger!"},
+    {"level": 4, "name": "Wolf", "icon": "🐺", "encouragement": "Skills are shining!"},
+    {"level": 5, "name": "Tiger", "icon": "🐯", "encouragement": "You've leveled up!"},
+    {"level": 6, "name": "Dragon", "icon": "🐲", "encouragement": "On your way to greatness!"},
+    {"level": 7, "name": "Mini Monster", "icon": "👾", "encouragement": "Powerful progress!"},
+    {"level": 8, "name": "Big Monster", "icon": "👹", "encouragement": "Shining bright!"},
+    {"level": 9, "name": "Beast", "icon": "🦖", "encouragement": "Excellence unlocked!"},
+    {"level": 10, "name": "Dragon", "icon": "🐉", "encouragement": "Next stop: the weird ones!"},
+    {"level": 11, "name": "Sock Goblin", "icon": "🧦", "encouragement": "One sock, infinite chaos!"},
+    {"level": 12, "name": "Pickle Wizard", "icon": "🥒", "encouragement": "Brined in brilliance!"},
+    {"level": 13, "name": "Moon Potato", "icon": "🥔", "encouragement": "Orbiting the snack drawer!"},
+    {"level": 14, "name": "Disco Slug", "icon": "🐌", "encouragement": "Slow steps, loud sparkles!"},
+    {"level": 15, "name": "Cactus Pirate", "icon": "🌵", "encouragement": "Spiky and unstoppable!"},
+    {"level": 16, "name": "Bubble Kraken", "icon": "🫧", "encouragement": "Tentacles of tiny bubbles!"},
+    {"level": 17, "name": "Noodle Phoenix", "icon": "🍜", "encouragement": "Reborn from the broth!"},
+    {"level": 18, "name": "Cosmic Dumpling", "icon": "🥟", "encouragement": "Folded across galaxies!"},
+    {"level": 19, "name": "Thunder Turnip", "icon": "🥬", "encouragement": "Rooted, then electrified!"},
+    {"level": 20, "name": "Chaos Unicorn", "icon": "🦄", "encouragement": "The ladder ends in glitter!"},
+)
+_BADGE_BY_LEVEL = {badge["level"]: badge for badge in BADGES}
+BADGE_MAX_LEVEL = BADGES[-1]["level"]
+
+
+def _badge_entry(level):
+    try:
+        level = int(level or 0)
+    except (TypeError, ValueError):
+        level = 0
+    return _BADGE_BY_LEVEL.get(level, BADGES[0])
+
+
+def _badge_info_for(level, progress, achievements):
+    badge = _badge_entry(level)
+    level = badge["level"]
+    progress = max(0, int(progress or 0))
+    if level >= BADGE_MAX_LEVEL:
+        needed = 0
+        remaining = 0
+        percent = 100
+        next_display_name = None
+        next_level_at = None
+    else:
+        needed = level + 1
+        remaining = max(0, needed - progress)
+        percent = min(100, round(progress * 100 / needed)) if needed else 0
+        next_badge = _badge_entry(level + 1)
+        next_display_name = f"Lv{next_badge['level']} {next_badge['name']}"
+        next_level_at = next_badge["level"]
+    return {
+        "current_level": level,
+        "level_label": f"Lv{level}",
+        "name": badge["name"],
+        "display_name": f"Lv{level} {badge['name']}",
+        "icon": badge["icon"],
+        "achievements": int(achievements or 0),
+        "progress": progress if level < BADGE_MAX_LEVEL else needed,
+        "needed": needed,
+        "next_achievements_needed": remaining,
+        "progress_percent": percent,
+        "next_level_at": next_level_at,
+        "next_display_name": next_display_name,
+        "encouragement": badge["encouragement"],
+    }
+
+
+def record_homework_badge(user, correct_rate):
+    """正确率达到 80% 记 1 次达标。当前等级再攒够「等级 + 1」次就升一级。"""
+    try:
+        rate = float(correct_rate or 0)
+    except (TypeError, ValueError):
+        return None
+    if rate < BADGE_PASS_RATE:
+        return None
+    user.achievement_count = (user.achievement_count or 0) + 1
+    if (user.badge_level or 0) >= BADGE_MAX_LEVEL:
+        return None
+    user.badge_progress = (user.badge_progress or 0) + 1
+    reached = None
+    while (user.badge_level or 0) < BADGE_MAX_LEVEL:
+        need = (user.badge_level or 0) + 1
+        if (user.badge_progress or 0) < need:
+            break
+        user.badge_progress -= need
+        user.badge_level = (user.badge_level or 0) + 1
+        reached = user.badge_level
+    return reached
+
+
+def _class_badge_leaderboard(user):
+    """同班在读学生按徽章等级、达标次数排列。"""
+    if not user or not getattr(user, "class_id", None):
+        return []
+    students = (
+        User.query.filter_by(class_id=user.class_id, is_admin=False)
+        .filter(User.is_active.is_(True))
+        .all()
+    )
+    students.sort(key=lambda student: (
+        -(student.badge_level or 0),
+        -(student.achievement_count or 0),
+        (student.username or "").lower(),
+    ))
+    rows = []
+    for index, student in enumerate(students, start=1):
+        info = student.badge_info
+        rows.append({
+            "rank": index,
+            "username": student.username,
+            "is_me": student.id == user.id,
+            "icon": info["icon"],
+            "level_label": info["level_label"],
+            "name": info["name"],
+            "display_name": info["display_name"],
+            "achievements": info["achievements"],
+        })
+    return rows
+
+
 # 定义用户模型
 class User(UserMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -259,7 +383,8 @@ class User(UserMixin, db.Model):
     is_admin = db.Column(db.Boolean, default=False)
     class_id = db.Column(db.Integer, db.ForeignKey('class.id'))
     achievement_count = db.Column(db.Integer, default=0)  # 达标次数（80%以上正确率）
-    badge_level = db.Column(db.Integer, default=0)  # 徽章等级，默认为0（无徽章）
+    badge_level = db.Column(db.Integer, default=0)  # 徽章等级，从 Lv0 起
+    badge_progress = db.Column(db.Integer, default=0)  # 当前等级已累计的达标次数
     report_link = db.Column(db.String(500), nullable=True)  # 课堂智能报告链接
     # 家长邮箱：用于未交作业提醒；可与账号 email 相同，允许多个孩子共用同一家长邮箱
     parent_email = db.Column(db.String(120), nullable=True, index=True)
@@ -286,70 +411,7 @@ class User(UserMixin, db.Model):
     
     @property
     def badge_info(self):
-        encouragements = {
-            1: "Nice start!",
-            2: "Keep it up!",
-            3: "You're growing stronger!",
-            4: "Skills are shining!",
-            5: "You've leveled up!",
-            6: "On your way to greatness!",
-            7: "Powerful progress!",
-            8: "Shining bright!",
-            9: "Excellence unlocked!",
-            10: "Next stop: Mastery!"
-        }
-
-        if self.badge_level == 0:
-            return {
-                "current_level": 0,
-                "name": "No Badge",
-                "icon": "❓",
-                "achievements": self.achievement_count,
-                "next_level_at": 1,
-                "next_achievements_needed": 1,
-                "encouragement": "Ready to start your journey!"
-            }
-
-        badges = {
-            1: {"name": "Little Worm", "icon": "🐛", "next_level": 2},
-            2: {"name": "Butterfly", "icon": "🦋", "next_level": 4},
-            3: {"name": "Python", "icon": "🐍", "next_level": 6},
-            4: {"name": "Wolf", "icon": "🐺", "next_level": 8},
-            5: {"name": "Tiger", "icon": "🐯", "next_level": 10},
-            6: {"name": "Dragon", "icon": "🐲", "next_level": 12},
-            7: {"name": "Mini Monster", "icon": "👾", "next_level": 14},
-            8: {"name": "Big Monster", "icon": "👹", "next_level": 16},
-            9: {"name": "Beast", "icon": "🦖", "next_level": 18},
-            10: {"name": "Dragon", "icon": "🐉", "next_level": None}
-        }
-        current_badge = badges.get(self.badge_level, badges[1])
-        
-        # 简化的徽章升级计算逻辑
-        if current_badge["next_level"]:
-            if self.badge_level < 3:
-                # Level 1-2: 需要60%以上正确率
-                if self.badge_level == 1:
-                    next_achievements_needed = 2 - (self.achievement_count % 2)
-                else:  # Level 2
-                    next_achievements_needed = 3 - (self.achievement_count % 3)
-            elif self.badge_level < 8:
-                # Level 3-7: 需要80%以上正确率，每次2次达标
-                next_achievements_needed = 2 - (self.achievement_count % 2)
-            else:
-                # Level 8+: 需要80%以上正确率，每次5次达标
-                next_achievements_needed = 5 - (self.achievement_count % 5)
-        else:
-            next_achievements_needed = 0
-            
-        return {
-            "current_level": self.badge_level,
-            "name": current_badge["name"],
-            "icon": current_badge["icon"],
-            "achievements": self.achievement_count,
-            "next_level_at": current_badge["next_level"],
-            "next_achievements_needed": max(0, next_achievements_needed),
-            "encouragement": encouragements.get(self.badge_level, "Amazing progress!")
-        }
+        return _badge_info_for(self.badge_level, self.badge_progress, self.achievement_count)
 
 # 用户答题记录模型
 class UserAnswer(db.Model):
@@ -1221,9 +1283,14 @@ def admin_users(class_id=None):
     # 获取非管理员用户，根据班级ID筛选
     if class_id:
         students = User.query.filter_by(
-            class_id=class_id, 
+            class_id=class_id,
             is_admin=False
         ).all()
+        students.sort(key=lambda student: (
+            -(student.badge_level or 0),
+            -(student.achievement_count or 0),
+            (student.username or '').lower(),
+        ))
         class_users = {Class.query.get(class_id): students}
     else:
         # 如果没有指定班级，获取所有班级的用户
@@ -1233,6 +1300,11 @@ def admin_users(class_id=None):
                 class_id=class_.id,
                 is_admin=False
             ).all()
+            students.sort(key=lambda student: (
+                -(student.badge_level or 0),
+                -(student.achievement_count or 0),
+                (student.username or '').lower(),
+            ))
             class_users[class_] = students
     
     # 统计每个学生未完成作业数（仅正式提交算完成）
@@ -1531,49 +1603,7 @@ def student_dashboard():
         .all()
     )
     _auto_upgrade_fill_grades(quiz_history)
-    
-    # 新增：定义 correct_rate，防止未定义报错
-    if quiz_history:
-        correct_rate = quiz_history[-1].correct_rate  # 最近一次测验的正确率
-    else:
-        correct_rate = 0
-    
-    # 如果用户还没有完成任何测验，将徽章等级设置为0
-    if not quiz_history:
-        current_user.badge_level = 0
-        current_user.achievement_count = 0
-    else:
-        # 如果用户完成了测验但还是Level 0，升级到Level 1
-        if current_user.badge_level == 0:
-            current_user.badge_level = 1
-            current_user.achievement_count = 1
 
-            flash('恭喜！你获得了第一个徽章：小毛毛虫！🐛', 'success')
-        # Level 1 到 Level 3：需要达到60%
-        elif current_user.badge_level < 3:
-            if correct_rate >= 60:
-                # Level 1 升 Level 2 需要2次达标
-                if current_user.badge_level == 1 and current_user.achievement_count % 2 == 0:
-                    current_user.badge_level = 2
-                    flash(f'恭喜！你已经升级到 {current_user.badge_info["name"]} 级别！', 'success')
-                # Level 2 升 Level 3 需要3次达标
-                elif current_user.badge_level == 2 and current_user.achievement_count % 3 == 0:
-                    current_user.badge_level = 3
-                    flash(f'恭喜！你已经升级到 {current_user.badge_info["name"]} 级别！', 'success')
-        # Level 3 到 Level 8：每级需要两次80%
-        elif 3 <= current_user.badge_level < 8:
-            if correct_rate >= 80 and current_user.achievement_count % 2 == 0:
-                current_user.badge_level += 1
-                flash(f'恭喜！你已经升级到 {current_user.badge_info["name"]} 级别！', 'success')
-        # Level 8以上：每级需要五次80%
-        else:
-            if correct_rate >= 80:
-                if current_user.achievement_count % 5 == 0:
-                    current_user.badge_level += 1
-                    flash(f'太厉害了！你已经升级到 {current_user.badge_info["name"]} 级别！', 'success')
-        # 总成就数依然累计
-        current_user.achievement_count += 1
-    
     # 计算总测验数和平均正确率
     total_quizzes = len(quiz_history)
     if total_quizzes > 0:
@@ -1635,7 +1665,8 @@ def student_dashboard():
                          trend_data=json.dumps(trend_data),
                          lessons=available_lessons,
                          in_progress_lesson_ids=in_progress_lesson_ids,
-                         recent_30d=_recent_30d_completion_stats(current_user.id))
+                         recent_30d=_recent_30d_completion_stats(current_user.id),
+                         badge_leaderboard=_class_badge_leaderboard(current_user))
 
 @app.route('/admin/lesson/<int:lesson_id>/kp_notes', methods=['POST'])
 @admin_required
@@ -2071,34 +2102,10 @@ def submit_quiz(lesson_id):
         # 计算正确率
         correct_rate = (correct_count / len(questions)) * 100
 
-        # 更新成就计数和徽章等级
-        # 总成就数累计
-        current_user.achievement_count += 1
-
-        # 简化的徽章升级逻辑
-        # Level 0 到 Level 1：只要提交作业就升级
-        if current_user.badge_level == 0:
-            current_user.badge_level = 1
-            flash('恭喜！你获得了第一个徽章：小毛毛虫！🐛', 'success')
-        # Level 1 到 Level 3：需要达到60%，基于总成就数
-        elif current_user.badge_level < 3:
-            if correct_rate >= 60:
-                if current_user.badge_level == 1 and current_user.achievement_count % 2 == 0:
-                    current_user.badge_level = 2
-                    flash(f'恭喜！你已经升级到 {current_user.badge_info["name"]} 级别！', 'success')
-                elif current_user.badge_level == 2 and current_user.achievement_count % 3 == 0:
-                    current_user.badge_level = 3
-                    flash(f'恭喜！你已经升级到 {current_user.badge_info["name"]} 级别！', 'success')
-        # Level 3 到 Level 8：每级需要两次80%
-        elif 3 <= current_user.badge_level < 8:
-            if correct_rate >= 80 and current_user.achievement_count % 2 == 0:
-                current_user.badge_level += 1
-                flash(f'恭喜！你已经升级到 {current_user.badge_info["name"]} 级别！', 'success')
-        # Level 8以上：每级需要五次80%
-        else:
-            if correct_rate >= 80 and current_user.achievement_count % 5 == 0:
-                current_user.badge_level += 1
-                flash(f'太厉害了！你已经升级到 {current_user.badge_info["name"]} 级别！', 'success')
+        reached = record_homework_badge(current_user, correct_rate)
+        if reached is not None:
+            info = current_user.badge_info
+            flash(f'恭喜！你已经升级到 {info["display_name"]} {info["icon"]}', 'success')
 
         db.session.commit()
 
@@ -3067,7 +3074,15 @@ def upload_batch_explanation_files(lesson_id):
 @app.route('/admin/badge_rules')
 @admin_required
 def badge_rules():
-    return render_template('admin/badge_rules.html')
+    catalog = []
+    for badge in BADGES:
+        level = badge["level"]
+        catalog.append({
+            **badge,
+            "level_label": f"Lv{level}",
+            "next_needed": None if level >= BADGE_MAX_LEVEL else level + 1,
+        })
+    return render_template('admin/badge_rules.html', badges=catalog)
 
 @app.route('/admin/student/<int:user_id>/dashboard')
 @admin_required
@@ -3148,6 +3163,7 @@ def student_dashboard_admin(user_id):
                          lessons=available_lessons,
                          in_progress_lesson_ids=in_progress_lesson_ids,
                          recent_30d=_recent_30d_completion_stats(student.id),
+                         badge_leaderboard=_class_badge_leaderboard(student),
                          is_admin_view=True)  # 标记这是管理员视图
 
 @app.route('/student/wrong_questions')
