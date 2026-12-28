@@ -209,6 +209,20 @@
                         </form>
                     </div>
 
+                    <div class="mb-3 file-upload-block">
+                        <label class="form-label">或选择试题图片文件上传</label>
+                        <div class="file-drop-area" id="examFileDropArea">
+                            <div class="file-drop-placeholder">把图片拖到这里，或点击下方按钮选择文件。支持一次多选，按文件名排序对应题号（如 q01、q02、q10）。</div>
+                            <input type="file" class="form-control mt-2" id="examFileInput" accept="image/*" multiple>
+                        </div>
+                        <div id="examFilePreviewContainer" class="preview-container"></div>
+                        <div id="examFileUploadActions" class="mt-2" style="display: none;">
+                            <button type="button" class="btn btn-primary" onclick="uploadExamImageFiles()">上传所选试题图片</button>
+                            <button type="button" class="btn btn-secondary" onclick="clearExamFileQueue()">清空所选</button>
+                        </div>
+                        <div id="examFileUploadStatus" class="form-text mt-2"></div>
+                    </div>
+
                     {% if exam_files %}
                     <div class="mt-4">
                         <h6>已上传试题预览：</h6>
@@ -223,6 +237,14 @@
                                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                             <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('确定要删除这道试题吗？')">删除</button>
                                         </form>
+                                        <div class="mt-2 d-flex flex-wrap gap-1">
+                                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="moveSavedLessonImage('exam', {{ file.id }}, 'up')">上移</button>
+                                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="moveSavedLessonImage('exam', {{ file.id }}, 'down')">下移</button>
+                                            <label class="btn btn-outline-primary btn-sm mb-0">
+                                                替换
+                                                <input type="file" accept="image/*" hidden onchange="replaceSavedLessonImage('exam', {{ file.id }}, this)">
+                                            </label>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -239,6 +261,36 @@
                     <h5 class="mb-0">第二步：添加题目答案</h5>
                 </div>
                 <div class="card-body">
+                    <div class="mb-3 file-upload-block">
+                        <label for="batchAnswerText" class="form-label">批量填入答案（可选）</label>
+                        <textarea class="form-control" id="batchAnswerText" rows="6" placeholder="每行一题，例如：&#10;A&#10;B&#10;12&#10;证明题"></textarea>
+                        <div class="form-text">点“填入”后会按行写入下方各题答案框，仍可逐题修改，再按原来的方式保存。</div>
+                        <button type="button" class="btn btn-outline-success mt-2" onclick="fillAnswersFromBatchText()">填入</button>
+                    </div>
+
+                    {% if questions %}
+                    <form id="existingAnswersForm" class="mb-4">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <h6>已有题目答案（可逐题修改）</h6>
+                        {% for question in questions|sort(attribute='question_number') %}
+                        <div class="mb-3 row align-items-center">
+                            <div class="col-auto">
+                                <label class="col-form-label">第{{ question.question_number }}题答案：</label>
+                            </div>
+                            <div class="col-auto">
+                                <input type="hidden" name="question_ids[]" value="{{ question.id }}">
+                                <input type="text"
+                                       class="form-control answer-input existing-answer-input"
+                                       name="answers[]"
+                                       value="{{ question.answer }}"
+                                       placeholder="留空表示解答题，ABCDE为选择题，其他为填空题">
+                            </div>
+                        </div>
+                        {% endfor %}
+                        <button type="button" class="btn btn-success" onclick="saveExistingAnswers()">保存已有题目答案</button>
+                    </form>
+                    {% endif %}
+
                     <form id="individualQuestionForm" action="{{ url_for('add_questions', lesson_id=lesson.id) }}" method="POST">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <div class="mb-3">
@@ -316,6 +368,20 @@
                         </form>
                     </div>
 
+                    <div class="mb-3 file-upload-block">
+                        <label class="form-label">或选择解析图片文件上传</label>
+                        <div class="file-drop-area" id="explanationFileDropArea">
+                            <div class="file-drop-placeholder">把图片拖到这里，或点击下方按钮选择文件。支持一次多选，按文件名排序对应题号（如 s01、s02、s10）。</div>
+                            <input type="file" class="form-control mt-2" id="explanationFileInput" accept="image/*" multiple>
+                        </div>
+                        <div id="explanationFilePreviewContainer" class="preview-container"></div>
+                        <div id="explanationFileUploadActions" class="mt-2" style="display: none;">
+                            <button type="button" class="btn btn-primary" onclick="uploadExplanationImageFiles()">上传所选解析图片</button>
+                            <button type="button" class="btn btn-secondary" onclick="clearExplanationFileQueue()">清空所选</button>
+                        </div>
+                        <div id="explanationFileUploadStatus" class="form-text mt-2"></div>
+                    </div>
+
                     {% if explanation_files %}
                     <div class="mt-4">
                         <h6>已上传解析预览：</h6>
@@ -330,6 +396,14 @@
                                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                             <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('确定要删除这道题的解析吗？')">删除</button>
                                         </form>
+                                        <div class="mt-2 d-flex flex-wrap gap-1">
+                                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="moveSavedLessonImage('explanation', {{ file.id }}, 'up')">上移</button>
+                                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="moveSavedLessonImage('explanation', {{ file.id }}, 'down')">下移</button>
+                                            <label class="btn btn-outline-primary btn-sm mb-0">
+                                                替换
+                                                <input type="file" accept="image/*" hidden onchange="replaceSavedLessonImage('explanation', {{ file.id }}, this)">
+                                            </label>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -429,6 +503,38 @@
 .preview-item .remove-btn:hover {
     background: rgba(255, 255, 255, 1);
     color: #bd2130;
+}
+
+.file-upload-block {
+    margin-top: 1rem;
+}
+
+.file-drop-area {
+    border: 2px dashed #adb5bd;
+    padding: 16px;
+    background-color: #fff;
+    border-radius: 6px;
+}
+
+.file-drop-area.dragover {
+    background-color: #e9ecef;
+    border-color: #007bff;
+}
+
+.file-drop-placeholder {
+    color: #6c757d;
+}
+
+.file-preview-meta {
+    font-size: 0.9rem;
+    margin-top: 6px;
+}
+
+.file-preview-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 6px;
 }
 </style>
 
@@ -745,6 +851,317 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             });
         }
+    });
+});
+
+function lessonIdFromPath() {
+    return window.location.pathname.split('/')[3];
+}
+
+function csrfTokenValue() {
+    const input = document.querySelector('input[name="csrf_token"]');
+    return input ? input.value : '';
+}
+
+function naturalFilenameKey(name) {
+    return String(name || '').split(/(\d+)/).map(part => /^\d+$/.test(part) ? Number(part) : part.toLowerCase());
+}
+
+function compareNaturalFilename(a, b) {
+    const ka = naturalFilenameKey(a);
+    const kb = naturalFilenameKey(b);
+    const len = Math.max(ka.length, kb.length);
+    for (let i = 0; i < len; i++) {
+        if (ka[i] === undefined) return -1;
+        if (kb[i] === undefined) return 1;
+        if (ka[i] === kb[i]) continue;
+        return ka[i] > kb[i] ? 1 : -1;
+    }
+    return 0;
+}
+
+function filenameQuestionNumber(name) {
+    const base = String(name || '').replace(/\.[^.]+$/, '');
+    const nums = base.match(/\d+/g);
+    if (!nums || !nums.length) return null;
+    const number = parseInt(nums[nums.length - 1], 10);
+    return number >= 1 ? number : null;
+}
+
+function assignQueueQuestionNumbers(queue) {
+    const extracted = queue.map(item => filenameQuestionNumber(item.file.name));
+    const unique = new Set(extracted.filter(n => n !== null));
+    if (extracted.length && extracted.every(n => n !== null) && unique.size === extracted.length) {
+        queue.forEach((item, index) => { item.questionNumber = extracted[index]; });
+        return;
+    }
+    queue.forEach((item, index) => { item.questionNumber = index + 1; });
+}
+
+let examFileQueue = [];
+let explanationFileQueue = [];
+
+function readFilesIntoQueue(fileList, queue, previewId, actionsId, statusId) {
+    const files = Array.from(fileList || []).filter(file => file && file.name);
+    if (!files.length) return;
+    files.sort((a, b) => compareNaturalFilename(a.name, b.name));
+    files.forEach(file => {
+        queue.push({ file: file, previewUrl: URL.createObjectURL(file), questionNumber: 0 });
+    });
+    assignQueueQuestionNumbers(queue);
+    renderFileQueue(queue, previewId, actionsId, statusId);
+}
+
+function renderFileQueue(queue, previewId, actionsId, statusId) {
+    const container = document.getElementById(previewId);
+    const actions = document.getElementById(actionsId);
+    if (!container) return;
+    container.innerHTML = '';
+    queue.forEach((item, index) => {
+        const previewItem = document.createElement('div');
+        previewItem.className = 'preview-item';
+        previewItem.innerHTML = `
+            <img src="${item.previewUrl}" alt="第${item.questionNumber}题预览">
+            <div class="file-preview-meta">第 ${item.questionNumber} 题 · ${item.file.name}</div>
+            <div class="file-preview-actions">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-move="up">上移</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-move="down">下移</button>
+                <label class="btn btn-outline-primary btn-sm mb-0">替换<input type="file" accept="image/*" hidden></label>
+                <button type="button" class="btn btn-outline-danger btn-sm" data-remove="1">删除</button>
+            </div>
+        `;
+        previewItem.querySelector('[data-move="up"]').onclick = () => moveQueuedFile(queue, index, -1, previewId, actionsId, statusId);
+        previewItem.querySelector('[data-move="down"]').onclick = () => moveQueuedFile(queue, index, 1, previewId, actionsId, statusId);
+        previewItem.querySelector('[data-remove="1"]').onclick = () => removeQueuedFile(queue, index, previewId, actionsId, statusId);
+        previewItem.querySelector('input[type="file"]').onchange = function() {
+            replaceQueuedFile(queue, index, this, previewId, actionsId, statusId);
+        };
+        container.appendChild(previewItem);
+    });
+    if (actions) actions.style.display = queue.length ? 'block' : 'none';
+}
+
+function moveQueuedFile(queue, index, delta, previewId, actionsId, statusId) {
+    const target = index + delta;
+    if (target < 0 || target >= queue.length) return;
+    const tmp = queue[index];
+    queue[index] = queue[target];
+    queue[target] = tmp;
+    queue.forEach((item, i) => { item.questionNumber = i + 1; });
+    renderFileQueue(queue, previewId, actionsId, statusId);
+}
+
+function removeQueuedFile(queue, index, previewId, actionsId, statusId) {
+    const removed = queue.splice(index, 1)[0];
+    if (removed && removed.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+    assignQueueQuestionNumbers(queue);
+    renderFileQueue(queue, previewId, actionsId, statusId);
+}
+
+function replaceQueuedFile(queue, index, input, previewId, actionsId, statusId) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    if (queue[index].previewUrl) URL.revokeObjectURL(queue[index].previewUrl);
+    queue[index].file = file;
+    queue[index].previewUrl = URL.createObjectURL(file);
+    renderFileQueue(queue, previewId, actionsId, statusId);
+}
+
+function setUploadStatus(statusId, message, isError) {
+    const el = document.getElementById(statusId);
+    if (!el) return;
+    el.textContent = message || '';
+    el.style.color = isError ? '#dc3545' : '#198754';
+}
+
+async function uploadQueuedImageFiles(queue, endpoint, statusId) {
+    if (!queue.length) {
+        alert('请先选择图片文件');
+        return;
+    }
+    const formData = new FormData();
+    formData.append('csrf_token', csrfTokenValue());
+    queue.forEach(item => {
+        formData.append('files[]', item.file, item.file.name);
+        formData.append('question_numbers[]', String(item.questionNumber));
+    });
+    setUploadStatus(statusId, '正在上传，请稍候…', false);
+    try {
+        const response = await fetch(endpoint, {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        });
+        const data = await response.json().catch(() => ({ success: false, message: '服务器返回了无法识别的结果' }));
+        if (!response.ok || !data.success) {
+            const message = data.message || '上传失败';
+            setUploadStatus(statusId, message, true);
+            alert(message);
+            return;
+        }
+        setUploadStatus(statusId, data.message || '上传成功', false);
+        alert(data.message || '上传成功');
+        window.location.reload();
+    } catch (error) {
+        const message = '上传失败，请重试';
+        setUploadStatus(statusId, message, true);
+        alert(message);
+    }
+}
+
+function uploadExamImageFiles() {
+    uploadQueuedImageFiles(examFileQueue, `/admin/lesson/${lessonIdFromPath()}/upload_exam_image_files`, 'examFileUploadStatus');
+}
+
+function uploadExplanationImageFiles() {
+    uploadQueuedImageFiles(explanationFileQueue, `/admin/lesson/${lessonIdFromPath()}/upload_explanation_image_files`, 'explanationFileUploadStatus');
+}
+
+function clearExamFileQueue() {
+    examFileQueue.forEach(item => { if (item.previewUrl) URL.revokeObjectURL(item.previewUrl); });
+    examFileQueue = [];
+    renderFileQueue(examFileQueue, 'examFilePreviewContainer', 'examFileUploadActions', 'examFileUploadStatus');
+    const input = document.getElementById('examFileInput');
+    if (input) input.value = '';
+}
+
+function clearExplanationFileQueue() {
+    explanationFileQueue.forEach(item => { if (item.previewUrl) URL.revokeObjectURL(item.previewUrl); });
+    explanationFileQueue = [];
+    renderFileQueue(explanationFileQueue, 'explanationFilePreviewContainer', 'explanationFileUploadActions', 'explanationFileUploadStatus');
+    const input = document.getElementById('explanationFileInput');
+    if (input) input.value = '';
+}
+
+function fillAnswersFromBatchText() {
+    const text = (document.getElementById('batchAnswerText').value || '').replace(/\r\n/g, '\n');
+    const lines = text.split('\n').map(line => line.trim()).filter((line, index, arr) => !(index === arr.length - 1 && line === ''));
+    if (!lines.length) {
+        alert('请先粘贴答案，每行一题');
+        return;
+    }
+    let inputs = Array.from(document.querySelectorAll('#individualQuestionFields input[name="answers[]"]'));
+    if (!inputs.length) {
+        inputs = Array.from(document.querySelectorAll('.existing-answer-input'));
+    }
+    if (!inputs.length) {
+        alert('请先生成答案输入框，或先上传试题以创建题目');
+        return;
+    }
+    const count = Math.min(lines.length, inputs.length);
+    for (let i = 0; i < count; i++) {
+        inputs[i].value = lines[i];
+    }
+    if (lines.length > inputs.length) {
+        alert(`已填入前 ${inputs.length} 题，多出的 ${lines.length - inputs.length} 行未使用`);
+    } else {
+        alert(`已填入 ${count} 道题的答案，可继续逐题修改后保存`);
+    }
+}
+
+async function saveExistingAnswers() {
+    const form = document.getElementById('existingAnswersForm');
+    if (!form) return;
+    const formData = new FormData(form);
+    try {
+        const response = await fetch(`/admin/lesson/${lessonIdFromPath()}/update_existing_answers`, {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        });
+        const data = await response.json().catch(() => ({ success: false, message: '保存失败' }));
+        alert(data.message || (data.success ? '保存成功' : '保存失败'));
+        if (data.success) window.location.reload();
+    } catch (error) {
+        alert('保存答案失败，请重试');
+    }
+}
+
+async function replaceSavedLessonImage(kind, fileId, input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const formData = new FormData();
+    formData.append('csrf_token', csrfTokenValue());
+    formData.append('file', file, file.name);
+    const endpoint = kind === 'exam'
+        ? `/admin/lesson/${lessonIdFromPath()}/exam_file/${fileId}/replace`
+        : `/admin/lesson/${lessonIdFromPath()}/explanation_file/${fileId}/replace`;
+    try {
+        const response = await fetch(endpoint, {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        });
+        const data = await response.json().catch(() => ({ success: false, message: '替换失败' }));
+        alert(data.message || (data.success ? '替换成功' : '替换失败'));
+        if (data.success) window.location.reload();
+    } catch (error) {
+        alert('替换失败，请重试');
+    } finally {
+        input.value = '';
+    }
+}
+
+async function moveSavedLessonImage(kind, fileId, direction) {
+    const formData = new FormData();
+    formData.append('csrf_token', csrfTokenValue());
+    formData.append('direction', direction);
+    const endpoint = kind === 'exam'
+        ? `/admin/lesson/${lessonIdFromPath()}/exam_file/${fileId}/move`
+        : `/admin/lesson/${lessonIdFromPath()}/explanation_file/${fileId}/move`;
+    try {
+        const response = await fetch(endpoint, {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        });
+        const data = await response.json().catch(() => ({ success: false, message: '调整顺序失败' }));
+        if (!data.success) {
+            alert(data.message || '调整顺序失败');
+            return;
+        }
+        window.location.reload();
+    } catch (error) {
+        alert('调整顺序失败，请重试');
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const examFileInput = document.getElementById('examFileInput');
+    const explanationFileInput = document.getElementById('explanationFileInput');
+    const examDrop = document.getElementById('examFileDropArea');
+    const explanationDrop = document.getElementById('explanationFileDropArea');
+
+    if (examFileInput) {
+        examFileInput.addEventListener('change', function() {
+            readFilesIntoQueue(this.files, examFileQueue, 'examFilePreviewContainer', 'examFileUploadActions', 'examFileUploadStatus');
+            this.value = '';
+        });
+    }
+    if (explanationFileInput) {
+        explanationFileInput.addEventListener('change', function() {
+            readFilesIntoQueue(this.files, explanationFileQueue, 'explanationFilePreviewContainer', 'explanationFileUploadActions', 'explanationFileUploadStatus');
+            this.value = '';
+        });
+    }
+
+    [[examDrop, examFileQueue, 'examFilePreviewContainer', 'examFileUploadActions', 'examFileUploadStatus'],
+     [explanationDrop, explanationFileQueue, 'explanationFilePreviewContainer', 'explanationFileUploadActions', 'explanationFileUploadStatus']
+    ].forEach(([area, queue, previewId, actionsId, statusId]) => {
+        if (!area) return;
+        area.addEventListener('dragover', function(e) {
+            e.preventDefault();
+            this.classList.add('dragover');
+        });
+        area.addEventListener('dragleave', function(e) {
+            e.preventDefault();
+            this.classList.remove('dragover');
+        });
+        area.addEventListener('drop', function(e) {
+            e.preventDefault();
+            this.classList.remove('dragover');
+            readFilesIntoQueue(e.dataTransfer.files, queue, previewId, actionsId, statusId);
+        });
     });
 });
 </script>

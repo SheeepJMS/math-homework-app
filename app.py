@@ -7,6 +7,7 @@ except Exception:
     pass
 import pandas as pd
 from werkzeug.utils import secure_filename
+import re
 from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime, timedelta
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
@@ -76,7 +77,7 @@ ALLOWED_PDF_EXTENSIONS = {'pdf'}
 ALLOWED_EXCEL_EXTENSIONS = {'xlsx', 'xls'}
 
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
-app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 限制文件大小为16MB
+app.config['MAX_CONTENT_LENGTH'] = 128 * 1024 * 1024  # 允许一次上传多张图片；单张仍按接口校验 10MB
 
 # 诊断模块预留配置（subscription scaffolding，当前不启用）
 app.config['BILLING_ENABLED'] = os.environ.get('BILLING_ENABLED', 'false').lower() == 'true'
@@ -3039,6 +3040,464 @@ def upload_batch_explanation_files(lesson_id):
         db.session.rollback()
         print(f"批量上传失败: {str(e)}")
         return jsonify({'success': False, 'message': f'上传失败：{str(e)}'}), 500
+
+
+FILE_UPLOAD_IMAGE_EXTS = {'png', 'jpg', 'jpeg', 'webp', 'gif'}
+FILE_UPLOAD_IMAGE_MIMES = {'image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif'}
+FILE_UPLOAD_MAX_BYTES = 10 * 1024 * 1024
+
+
+def _admin_api_guard():
+    """新增上传接口的管理员校验：未登录或非管理员直接拒绝。"""
+    if not current_user.is_authenticated:
+        return jsonify({'success': False, 'message': '请先登录'}), 401
+    if not current_user.is_admin:
+        return jsonify({'success': False, 'message': '需要管理员权限'}), 403
+    return None
+
+
+def _natural_filename_key(filename):
+    name = os.path.basename(filename or '')
+    parts = re.split(r'(\d+)', name)
+    key = []
+    for part in parts:
+        if part.isdigit():
+            key.append((0, int(part)))
+        else:
+            key.append((1, part.lower()))
+    return key
+
+
+def _filename_question_number(filename):
+    base = os.path.splitext(os.path.basename(filename or ''))[0]
+    nums = re.findall(r'\d+', base)
+    if not nums:
+        return None
+    try:
+        number = int(nums[-1])
+    except ValueError:
+        return None
+    return number if number >= 1 else None
+
+
+def _guess_image_mime(filename, mime):
+    mime = (mime or '').lower()
+    if mime in FILE_UPLOAD_IMAGE_MIMES:
+        return 'image/jpeg' if mime == 'image/jpg' else mime
+    ext = filename.rsplit('.', 1)[-1].lower() if filename and '.' in filename else ''
+    mapping = {
+        'png': 'image/png',
+        'jpg': 'image/jpeg',
+        'jpeg': 'image/jpeg',
+        'webp': 'image/webp',
+        'gif': 'image/gif',
+    }
+    return mapping.get(ext, 'image/png')
+
+
+def _validate_upload_image(file_storage):
+    filename = (file_storage.filename or '').strip()
+    if not filename:
+        return None, '未选择文件'
+    ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else ''
+    if ext not in FILE_UPLOAD_IMAGE_EXTS:
+        return None, f'「{filename}」不是允许的图片类型，仅支持 png/jpg/jpeg/webp/gif'
+    stream = file_storage.stream
+    stream.seek(0, os.SEEK_END)
+    size = stream.tell()
+    stream.seek(0)
+    if size <= 0:
+        return None, f'「{filename}」是空文件'
+    if size > FILE_UPLOAD_MAX_BYTES:
+        return None, f'「{filename}」超过 10MB 上限'
+    mime = (file_storage.mimetype or '').lower()
+    if mime and mime not in FILE_UPLOAD_IMAGE_MIMES and mime != 'application/octet-stream':
+        return None, f'「{filename}」的文件类型无效，仅支持图片'
+    return {
+        'filename': filename,
+        'ext': ext,
+        'size': size,
+        'mime': _guess_image_mime(filename, mime),
+    }, None
+
+
+def _file_to_paste_data_url(file_storage, mime):
+    """把文件转成与粘贴上传相同的 data URL，再走同一套 Cloudinary 保存。"""
+    raw = file_storage.read()
+    file_storage.stream.seek(0)
+    encoded = base64.b64encode(raw).decode('ascii')
+    return f'data:{mime};base64,{encoded}'
+
+
+def _assign_upload_question_numbers(files, explicit_numbers=None):
+    if explicit_numbers and len(explicit_numbers) == len(files):
+        assigned = []
+        for number, file_storage in zip(explicit_numbers, files):
+            try:
+                question_number = int(number)
+            except (TypeError, ValueError):
+                question_number = 0
+            assigned.append((question_number, file_storage))
+        return assigned
+
+    ordered = sorted(files, key=lambda item: _natural_filename_key(item.filename))
+    extracted = [_filename_question_number(item.filename) for item in ordered]
+    if extracted and all(n is not None for n in extracted) and len(set(extracted)) == len(extracted):
+        return list(zip(extracted, ordered))
+    return [(index + 1, item) for index, item in enumerate(ordered)]
+
+
+def _ensure_question_for_image(lesson_id, question_number):
+    question = Question.query.filter_by(lesson_id=lesson_id, question_number=question_number).first()
+    if question:
+        return question
+    question = Question(
+        lesson_id=lesson_id,
+        question_number=question_number,
+        type='proof',
+        answer='',
+        content=f'第{question_number}题',
+    )
+    db.session.add(question)
+    return question
+
+
+def _upsert_exam_file(lesson_id, page_number, filename, cloudinary_url):
+    exam_file = ExamFile.query.filter_by(lesson_id=lesson_id, page_number=page_number).order_by(ExamFile.id).first()
+    if exam_file:
+        exam_file.filename = filename
+        exam_file.path = cloudinary_url
+        return exam_file
+    exam_file = ExamFile(
+        filename=filename,
+        path=cloudinary_url,
+        lesson_id=lesson_id,
+        page_number=page_number,
+    )
+    db.session.add(exam_file)
+    return exam_file
+
+
+def _upsert_explanation_file(lesson_id, page_number, filename, cloudinary_url):
+    explanation_file = ExplanationFile.query.filter_by(
+        lesson_id=lesson_id, page_number=page_number
+    ).order_by(ExplanationFile.id).first()
+    if explanation_file:
+        explanation_file.filename = filename
+        explanation_file.path = cloudinary_url
+        return explanation_file
+    explanation_file = ExplanationFile(
+        filename=filename,
+        path=cloudinary_url,
+        lesson_id=lesson_id,
+        page_number=page_number,
+    )
+    db.session.add(explanation_file)
+    return explanation_file
+
+
+def _save_mapped_lesson_images(lesson_id, files, explicit_numbers, kind):
+    assigned = _assign_upload_question_numbers(files, explicit_numbers)
+    numbers = [number for number, _ in assigned]
+    if any(number < 1 for number in numbers):
+        return {
+            'success': False,
+            'message': '题号无效，请检查文件名或调整顺序后重试',
+            'success_count': 0,
+            'failed': [{'filename': '', 'reason': '题号无效'}],
+        }, 400
+    if len(set(numbers)) != len(numbers):
+        return {
+            'success': False,
+            'message': '有多张图片对应同一题号，请调整文件名或顺序后重试',
+            'success_count': 0,
+            'failed': [{'filename': '', 'reason': '题号重复'}],
+        }, 400
+
+    success_items = []
+    failed_items = []
+    for question_number, file_storage in assigned:
+        info, error = _validate_upload_image(file_storage)
+        filename = (file_storage.filename or '').strip() or f'第{question_number}题'
+        if error:
+            failed_items.append({'filename': filename, 'reason': error, 'question_number': question_number})
+            continue
+        try:
+            data_url = _file_to_paste_data_url(file_storage, info['mime'])
+            cloudinary_url = upload_to_cloudinary(data_url)
+            if not cloudinary_url:
+                failed_items.append({
+                    'filename': filename,
+                    'reason': '图片保存失败，请稍后重试',
+                    'question_number': question_number,
+                })
+                continue
+            stored_name = f"{lesson_id}_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}_{random.randint(1000, 9999)}.png"
+            if kind == 'exam':
+                _ensure_question_for_image(lesson_id, question_number)
+                saved = _upsert_exam_file(lesson_id, question_number, stored_name, cloudinary_url)
+            else:
+                saved = _upsert_explanation_file(lesson_id, question_number, stored_name, cloudinary_url)
+            db.session.flush()
+            success_items.append({
+                'filename': filename,
+                'question_number': question_number,
+                'file_id': saved.id,
+                'path': cloudinary_url,
+            })
+        except Exception as exc:
+            failed_items.append({
+                'filename': filename,
+                'reason': f'上传失败：{exc}',
+                'question_number': question_number,
+            })
+
+    if success_items:
+        db.session.commit()
+    else:
+        db.session.rollback()
+
+    success_count = len(success_items)
+    failed_count = len(failed_items)
+    if success_count and not failed_count:
+        message = f'成功上传 {success_count} 张图片'
+    elif success_count:
+        details = '；'.join(f"{item['filename']}（{item['reason']}）" for item in failed_items)
+        message = f'成功上传 {success_count} 张，失败 {failed_count} 张：{details}'
+    else:
+        details = '；'.join(f"{item['filename']}（{item['reason']}）" for item in failed_items) or '没有可上传的图片'
+        message = f'上传失败：{details}'
+
+    return {
+        'success': success_count > 0,
+        'message': message,
+        'success_count': success_count,
+        'failed_count': failed_count,
+        'success_items': success_items,
+        'failed': failed_items,
+    }, (200 if success_count > 0 else 400)
+
+
+def _move_lesson_image(model, lesson_id, file_id, direction):
+    files = model.query.filter_by(lesson_id=lesson_id).order_by(model.page_number, model.id).all()
+    current = next((item for item in files if item.id == file_id), None)
+    if not current:
+        return False, '找不到这张图片'
+    ordered_numbers = [item.page_number for item in files]
+    try:
+        index = next(i for i, item in enumerate(files) if item.id == file_id)
+    except StopIteration:
+        return False, '找不到这张图片'
+    if direction == 'up':
+        if index == 0:
+            return False, '已经是第一张，不能再上移'
+        neighbor = files[index - 1]
+    elif direction == 'down':
+        if index == len(files) - 1:
+            return False, '已经是最后一张，不能再下移'
+        neighbor = files[index + 1]
+    else:
+        return False, '无效的移动方向'
+    current.page_number, neighbor.page_number = neighbor.page_number, current.page_number
+    db.session.commit()
+    return True, '顺序已更新'
+
+
+@app.route('/admin/lesson/<int:lesson_id>/upload_exam_image_files', methods=['POST'])
+def upload_exam_image_files(lesson_id):
+    """文件上传试题图：按文件名/题号挂到对应题目，保留原粘贴接口。"""
+    guard = _admin_api_guard()
+    if guard:
+        return guard
+    Lesson.query.get_or_404(lesson_id)
+    files = request.files.getlist('files[]') or request.files.getlist('files')
+    files = [item for item in files if item and item.filename]
+    if not files:
+        return jsonify({'success': False, 'message': '没有选择图片文件'}), 400
+    explicit_numbers = request.form.getlist('question_numbers[]') or request.form.getlist('question_numbers')
+    try:
+        payload, status = _save_mapped_lesson_images(
+            lesson_id,
+            files,
+            explicit_numbers if explicit_numbers else None,
+            'exam',
+        )
+        return jsonify(payload), status
+    except Exception as exc:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'上传失败：{exc}'}), 500
+
+
+@app.route('/admin/lesson/<int:lesson_id>/upload_explanation_image_files', methods=['POST'])
+def upload_explanation_image_files(lesson_id):
+    """文件上传解析图：按文件名/题号挂到对应题目，保留原粘贴接口。"""
+    guard = _admin_api_guard()
+    if guard:
+        return guard
+    Lesson.query.get_or_404(lesson_id)
+    files = request.files.getlist('files[]') or request.files.getlist('files')
+    files = [item for item in files if item and item.filename]
+    if not files:
+        return jsonify({'success': False, 'message': '没有选择图片文件'}), 400
+    explicit_numbers = request.form.getlist('question_numbers[]') or request.form.getlist('question_numbers')
+    try:
+        payload, status = _save_mapped_lesson_images(
+            lesson_id,
+            files,
+            explicit_numbers if explicit_numbers else None,
+            'explanation',
+        )
+        return jsonify(payload), status
+    except Exception as exc:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'上传失败：{exc}'}), 500
+
+
+@app.route('/admin/lesson/<int:lesson_id>/exam_file/<int:file_id>/replace', methods=['POST'])
+def replace_exam_image_file(lesson_id, file_id):
+    guard = _admin_api_guard()
+    if guard:
+        return guard
+    exam_file = ExamFile.query.get_or_404(file_id)
+    if exam_file.lesson_id != lesson_id:
+        return jsonify({'success': False, 'message': '这张图片不属于当前课程'}), 400
+    file_storage = request.files.get('file')
+    if not file_storage:
+        return jsonify({'success': False, 'message': '没有选择替换图片'}), 400
+    info, error = _validate_upload_image(file_storage)
+    if error:
+        return jsonify({'success': False, 'message': error}), 400
+    try:
+        data_url = _file_to_paste_data_url(file_storage, info['mime'])
+        cloudinary_url = upload_to_cloudinary(data_url)
+        if not cloudinary_url:
+            return jsonify({'success': False, 'message': '图片保存失败，请稍后重试'}), 500
+        exam_file.filename = f"{lesson_id}_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}_{random.randint(1000, 9999)}.png"
+        exam_file.path = cloudinary_url
+        db.session.commit()
+        return jsonify({
+            'success': True,
+            'message': f'第 {exam_file.page_number} 题试题图已替换',
+            'path': cloudinary_url,
+        })
+    except Exception as exc:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'替换失败：{exc}'}), 500
+
+
+@app.route('/admin/lesson/<int:lesson_id>/explanation_file/<int:file_id>/replace', methods=['POST'])
+def replace_explanation_image_file(lesson_id, file_id):
+    guard = _admin_api_guard()
+    if guard:
+        return guard
+    explanation_file = ExplanationFile.query.get_or_404(file_id)
+    if explanation_file.lesson_id != lesson_id:
+        return jsonify({'success': False, 'message': '这张图片不属于当前课程'}), 400
+    file_storage = request.files.get('file')
+    if not file_storage:
+        return jsonify({'success': False, 'message': '没有选择替换图片'}), 400
+    info, error = _validate_upload_image(file_storage)
+    if error:
+        return jsonify({'success': False, 'message': error}), 400
+    try:
+        data_url = _file_to_paste_data_url(file_storage, info['mime'])
+        cloudinary_url = upload_to_cloudinary(data_url)
+        if not cloudinary_url:
+            return jsonify({'success': False, 'message': '图片保存失败，请稍后重试'}), 500
+        explanation_file.filename = f"{lesson_id}_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}_{random.randint(1000, 9999)}.png"
+        explanation_file.path = cloudinary_url
+        db.session.commit()
+        return jsonify({
+            'success': True,
+            'message': f'第 {explanation_file.page_number} 题解析图已替换',
+            'path': cloudinary_url,
+        })
+    except Exception as exc:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'替换失败：{exc}'}), 500
+
+
+@app.route('/admin/lesson/<int:lesson_id>/exam_file/<int:file_id>/move', methods=['POST'])
+def move_exam_image_file(lesson_id, file_id):
+    guard = _admin_api_guard()
+    if guard:
+        return guard
+    exam_file = ExamFile.query.get_or_404(file_id)
+    if exam_file.lesson_id != lesson_id:
+        return jsonify({'success': False, 'message': '这张图片不属于当前课程'}), 400
+    direction = (request.form.get('direction') or '').strip()
+    try:
+        ok, message = _move_lesson_image(ExamFile, lesson_id, file_id, direction)
+        return jsonify({'success': ok, 'message': message}), (200 if ok else 400)
+    except Exception as exc:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'调整顺序失败：{exc}'}), 500
+
+
+@app.route('/admin/lesson/<int:lesson_id>/explanation_file/<int:file_id>/move', methods=['POST'])
+def move_explanation_image_file(lesson_id, file_id):
+    guard = _admin_api_guard()
+    if guard:
+        return guard
+    explanation_file = ExplanationFile.query.get_or_404(file_id)
+    if explanation_file.lesson_id != lesson_id:
+        return jsonify({'success': False, 'message': '这张图片不属于当前课程'}), 400
+    direction = (request.form.get('direction') or '').strip()
+    try:
+        ok, message = _move_lesson_image(ExplanationFile, lesson_id, file_id, direction)
+        return jsonify({'success': ok, 'message': message}), (200 if ok else 400)
+    except Exception as exc:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'调整顺序失败：{exc}'}), 500
+
+
+@app.route('/admin/lesson/<int:lesson_id>/update_existing_answers', methods=['POST'])
+def update_existing_answers(lesson_id):
+    """更新当前课程已有题目的答案，不改动原有“新增题目答案”保存接口。"""
+    guard = _admin_api_guard()
+    if guard:
+        return guard
+    Lesson.query.get_or_404(lesson_id)
+    question_ids = request.form.getlist('question_ids[]')
+    answers = request.form.getlist('answers[]')
+    if not question_ids or len(question_ids) != len(answers):
+        return jsonify({'success': False, 'message': '答案数据不完整'}), 400
+    try:
+        updated = 0
+        for question_id, answer in zip(question_ids, answers):
+            question = Question.query.filter_by(id=int(question_id), lesson_id=lesson_id).first()
+            if not question:
+                continue
+            normalized = (answer or '').strip()
+            upper = normalized.upper()
+            if not normalized:
+                question.type = 'proof'
+                question.answer = ''
+            elif upper in ['A', 'B', 'C', 'D', 'E']:
+                question.type = 'choice'
+                question.answer = upper
+            elif normalized == '证明题':
+                question.type = 'proof'
+                question.answer = '证明题'
+            else:
+                question.type = 'fill'
+                question.answer = upper
+            updated += 1
+        db.session.commit()
+        return jsonify({'success': True, 'message': f'已保存 {updated} 道题的答案', 'updated': updated})
+    except Exception as exc:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'保存答案失败：{exc}'}), 500
+
+
+@app.errorhandler(413)
+def request_entity_too_large(error):
+    message = '上传内容过大，单张图片不能超过 10MB'
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.path.startswith('/admin/lesson/'):
+        return jsonify({'success': False, 'message': message}), 413
+    flash(message, 'error')
+    return redirect(request.referrer or url_for('admin_lessons'))
+
 
 @app.route('/admin/badge_rules')
 @admin_required
