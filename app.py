@@ -3859,6 +3859,23 @@ def download_courseware(courseware_id):
         download_name=courseware.filename  # Flask 2.0+ 推荐用 download_name
     )
 
+@app.route('/admin/user/<int:user_id>', methods=['GET'])
+@admin_required
+def get_user(user_id):
+    user = User.query.get_or_404(user_id)
+    if user.is_admin:
+        return jsonify({'success': False, 'msg': '不能编辑管理员账户'}), 400
+    return jsonify({
+        'success': True,
+        'id': user.id,
+        'username': user.username,
+        'class_id': user.class_id,
+        'parent_email': user.parent_email or '',
+        'report_link': user.report_link or '',
+        'password': user.password or '',
+    })
+
+
 @app.route('/admin/user/<int:user_id>/edit', methods=['POST'])
 @admin_required
 def edit_user(user_id):
@@ -3874,11 +3891,26 @@ def edit_user(user_id):
     report_link = (request.form.get('report_link') or '').strip() or None
     parent_email_raw = request.form.get('parent_email') or request.form.get('email')
     parent_email = _normalize_email(parent_email_raw) if (parent_email_raw or '').strip() else None
+    password = request.form.get('password')
+    if password is not None:
+        password = password.strip()
 
     if not username or not class_id:
         if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
             return jsonify({'success': False, 'msg': '用户名和班级不能为空'})
         flash('用户名和班级不能为空', 'error')
+        return redirect(url_for('admin_users'))
+
+    if password is not None and not password:
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return jsonify({'success': False, 'msg': '密码不能为空'})
+        flash('密码不能为空', 'error')
+        return redirect(url_for('admin_users'))
+
+    if password is not None and len(password) > 120:
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return jsonify({'success': False, 'msg': '密码长度不能超过120位'})
+        flash('密码长度不能超过120位', 'error')
         return redirect(url_for('admin_users'))
 
     if parent_email and _is_placeholder_email(parent_email):
@@ -3899,6 +3931,8 @@ def edit_user(user_id):
     user.class_id = class_id
     user.report_link = report_link
     user.parent_email = parent_email
+    if password:
+        user.password = password
     
     try:
         db.session.commit()
