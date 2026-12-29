@@ -384,6 +384,56 @@ class User(UserMixin, db.Model):
     def badge_info(self):
         return _badge_info_for(self.badge_level, self.badge_progress, self.achievement_count)
 
+
+class AppSetting(db.Model):
+    """站点配置。学生端页面版本存在这里，重启后仍然有效。"""
+    __tablename__ = 'app_setting'
+    key = db.Column(db.String(80), primary_key=True)
+    value = db.Column(db.String(255), nullable=False)
+
+
+STUDENT_THEME_KEY = 'student_page_theme'
+STUDENT_THEME_ORIGINAL = 'original'
+STUDENT_THEME_V1 = 'v1'
+_app_setting_ready = False
+
+
+def _ensure_app_setting_table():
+    global _app_setting_ready
+    if _app_setting_ready:
+        return
+    try:
+        db.create_all()
+        row = AppSetting.query.get(STUDENT_THEME_KEY)
+        if row is None:
+            db.session.add(AppSetting(key=STUDENT_THEME_KEY, value=STUDENT_THEME_ORIGINAL))
+            db.session.commit()
+        _app_setting_ready = True
+    except Exception:
+        db.session.rollback()
+
+
+def get_student_page_theme():
+    _ensure_app_setting_table()
+    try:
+        row = AppSetting.query.get(STUDENT_THEME_KEY)
+        if row and row.value == STUDENT_THEME_V1:
+            return STUDENT_THEME_V1
+    except Exception:
+        db.session.rollback()
+    return STUDENT_THEME_ORIGINAL
+
+
+def student_template(name):
+    if get_student_page_theme() == STUDENT_THEME_V1:
+        return f'student_v1/{name}'
+    return f'student/{name}'
+
+
+@app.context_processor
+def inject_student_page_theme():
+    return {'student_page_theme': get_student_page_theme()}
+
 # 用户答题记录模型
 class UserAnswer(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -1239,7 +1289,27 @@ def admin_dashboard():
                          total_classes=total_classes,
                          recent_activities=activities,
                          page=page,
-                         total_pages=total_pages)
+                         total_pages=total_pages,
+                         student_page_theme=get_student_page_theme())
+
+
+@app.route('/admin/settings/student-theme', methods=['POST'])
+@admin_required
+def admin_set_student_theme():
+    theme = (request.form.get('student_page_theme') or '').strip()
+    if theme not in (STUDENT_THEME_ORIGINAL, STUDENT_THEME_V1):
+        flash('无效的学生端页面版本', 'error')
+        return redirect(url_for('admin_dashboard'))
+    _ensure_app_setting_table()
+    row = AppSetting.query.get(STUDENT_THEME_KEY)
+    if row is None:
+        row = AppSetting(key=STUDENT_THEME_KEY, value=theme)
+        db.session.add(row)
+    else:
+        row.value = theme
+    db.session.commit()
+    flash('学生端页面版本已更新，学生刷新后即可看到', 'success')
+    return redirect(url_for('admin_dashboard'))
 
 @app.route('/admin/users')
 @app.route('/admin/users/<int:class_id>')
@@ -1629,7 +1699,7 @@ def student_dashboard():
             'lesson_title': lesson.title if lesson else 'Unknown'
         })
     
-    return render_template('student/dashboard.html',
+    return render_template(student_template('dashboard.html'),
                          total_quizzes=total_quizzes,
                          average_correct_rate=total_correct_rate,
                          history_data=history_data,
@@ -1794,7 +1864,7 @@ def start_quiz(lesson_id):
                 'time_spent': int(ua.time_spent or 0),
             }
 
-    return render_template('student/quiz.html',
+    return render_template(student_template('quiz.html'),
                          lesson=lesson,
                          questions=questions,
                          exam_files=exam_files,
@@ -2273,7 +2343,7 @@ def view_history(lesson_id):
         latest_questions = [answer.question for answer in latest_answers]
         exam_files = ExamFile.query.filter_by(lesson_id=lesson_id).order_by(ExamFile.page_number).all()
         explanation_files = ExplanationFile.query.filter_by(lesson_id=lesson_id).order_by(ExplanationFile.page_number).all()
-        return render_template('student/quiz_history.html',
+        return render_template(student_template('quiz_history.html'),
                              lesson=lesson,
                              quiz_history=quiz_history,
                              latest_questions=latest_questions,
@@ -2286,7 +2356,7 @@ def view_history(lesson_id):
             flash('该课程当前未激活，且您没有历史答题记录。', 'warning')
             return redirect(url_for('student_dashboard'))
         flash('还没有答题记录', 'info')
-        return render_template('student/quiz_history.html', lesson=lesson, quiz_history=None, is_admin_view=is_admin_view)
+        return render_template(student_template('quiz_history.html'), lesson=lesson, quiz_history=None, is_admin_view=is_admin_view)
 
 @app.route('/student/quiz/detail/<int:history_id>')
 @login_required
@@ -3582,7 +3652,7 @@ def student_dashboard_admin(user_id):
             'lesson_title': lesson.title if lesson else 'Unknown'
         })
     
-    return render_template('student/dashboard.html',
+    return render_template(student_template('dashboard.html'),
                          current_user=student,  # 使用学生用户信息
                          total_quizzes=total_quizzes,
                          average_correct_rate=total_correct_rate,
@@ -3644,7 +3714,7 @@ def wrong_questions():
             }
 
     return render_template(
-        'student/wrong_questions.html',
+        student_template('wrong_questions.html'),
         wrong_answers=wrong_answers,
         lessons=lessons,
         images=images

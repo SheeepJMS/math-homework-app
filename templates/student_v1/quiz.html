@@ -1,0 +1,958 @@
+{% extends "student_v1/base.html" %}
+
+{% block title %}答题 - {{ lesson.title }}{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <!-- 添加说明卡片 -->
+    <div class="card mb-3">
+        <div class="card-header bg-info text-white">
+            <h5 class="mb-0">答题说明</h5>
+        </div>
+        <div class="card-body">
+            <p class="mb-0">数学符号输入说明：</p>
+            <ul class="mb-0">
+                <li>指数用^，例如：2的五次方写作 2^5</li>
+                <li>根号用sqrt()，例如：根号2写作 sqrt(2)</li>
+                <li>所有括号和标点符号请使用英文输入，如 (), 不要使用中文输入如：（）</li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h5 class="mb-0">{{ lesson.title }} - 答题</h5>
+            <div class="d-flex align-items-center gap-3">
+                <div id="saveStatus" class="small text-white-50">
+                    {% if has_draft %}已恢复上次进度{% else %}作答中会自动保存{% endif %}
+                </div>
+                <div id="timer" class="text-white">
+                    用时：<span id="minutes">00</span>:<span id="seconds">00</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <form id="quizForm" method="POST" action="{{ url_for('submit_quiz', lesson_id=lesson.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="time_spent" id="timeSpent" value="{{ saved_time_spent|default(0) }}">
+        <input type="hidden" name="lesson_id" value="{{ lesson.id }}">
+        
+        {% for question in questions %}
+        <div class="card mb-4 question-container" data-question-id="{{ question.id }}" data-question-index="{{ loop.index0 }}">
+            <input type="hidden" name="question_time_{{ question.id }}" id="question_time_{{ question.id }}" value="0">
+            <!-- 题目头部 -->
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <h6 class="mb-0">第{{ question.question_number }}题</h6>
+                    <span class="question-live-timer text-muted small" data-role="live-timer">计时中 0:00</span>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <div class="idk-option">
+                        <input class="option-input idk-input" 
+                               type="checkbox"
+                               name="answer_{{ question.id }}_idk" 
+                               id="question_{{ question.id }}_idk"
+                               value="IDK">
+                        <label class="option-label idk-label" for="question_{{ question.id }}_idk">
+                            <span class="emoji">😭</span>
+                            <span class="option-text">IDK 不会做！</span>
+                        </label>
+                    </div>
+                    <span class="badge {% if question.type == 'choice' %}bg-primary{% elif question.type == 'proof' %}bg-warning{% else %}bg-info{% endif %}">
+                        {% if question.type == 'choice' %}
+                        选择题
+                        {% elif question.type == 'proof' %}
+                        解答题
+                        {% else %}
+                        填空题
+                        {% endif %}
+                    </span>
+                </div>
+            </div>
+
+            <div class="card-body">
+                <div class="row">
+                    <!-- 左侧试题区域 -->
+                    <div class="col-md-10">
+                        <!-- 试题图片 -->
+                        {% for file in exam_files %}
+                            {% if file.page_number == question.question_number %}
+                            <div class="question-image-container">
+                                <img src="{{ file.path | safe }}" 
+                                     class="question-image" 
+                                     alt="第{{ question.question_number }}题">
+                            </div>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+
+                    <!-- 右侧答题区域 -->
+                    <div class="col-md-2">
+                        <div class="answer-area">
+                            {% if question.type == 'choice' %}
+                                <div class="options-vertical">
+                                    {% for choice in ['A', 'B', 'C', 'D', 'E'] %}
+                                    <div class="option-item-vertical">
+                                        <input class="option-input" 
+                                               type="radio" 
+                                               name="answer_{{ question.id }}" 
+                                               id="question_{{ question.id }}_{{ choice }}"
+                                               value="{{ choice }}"
+                                               required>
+                                        <label class="option-label-vertical" for="question_{{ question.id }}_{{ choice }}">
+                                            <span class="choice-text">{{ choice }}</span>
+                                            <span class="choice-emoji"></span>
+                                        </label>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            {% elif question.type == 'proof' %}
+                                <div class="form-group">
+                                    <textarea class="form-control answer-input" 
+                                              name="answer_{{ question.id }}"
+                                              rows="3"
+                                              placeholder="请在此处书写解答过程"
+                                              data-word-limit="{{ question.word_limit }}"
+                                              oninput="limitInput(this)"></textarea>
+                                    <div class="word-limit-tip text-muted" style="font-size:0.9em;">
+                                        字数限制：{{ question.word_limit }}字，已输入<span class="current-count">0</span>/{{ question.word_limit }}字
+                                    </div>
+                                </div>
+                            {% else %}
+                                <div class="form-group">
+                                    <input type="text" 
+                                           class="form-control" 
+                                           name="answer_{{ question.id }}"
+                                           placeholder="请输入答案"
+                                           required>
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+        
+        <div class="text-center mb-4 d-flex justify-content-center gap-3 flex-wrap">
+            <button type="button" class="btn btn-outline-secondary btn-lg" id="saveProgressBtn">保存进度</button>
+            <button type="submit" class="btn btn-primary btn-lg" id="submitBtn">提交答案</button>
+        </div>
+    </form>
+</div>
+
+<style>
+.container {
+    max-width: 1200px;
+}
+
+/* 提交按钮样式 */
+#submitBtn {
+    min-width: 150px;
+    transition: all 0.3s ease;
+}
+
+#submitBtn:disabled {
+    cursor: not-allowed;
+    opacity: 0.7;
+}
+
+.question-container {
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    border: 2px solid transparent;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.question-container.is-active {
+    border-color: #0d6efd;
+    box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.12);
+}
+
+.question-container.is-timed .question-live-timer {
+    color: #0d6efd !important;
+    font-weight: 600;
+}
+
+.question-live-timer {
+    display: none;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #f1f5f9;
+}
+
+.question-container.is-active .question-live-timer,
+.question-container.is-timed .question-live-timer {
+    display: inline-flex;
+}
+
+.question-image-container {
+    background: #f8f9fa;
+    padding: 10px;
+    border-radius: 4px;
+    text-align: center;
+}
+
+.question-image {
+    max-width: 100%;
+    max-height: 450px;
+    object-fit: contain;
+}
+
+.answer-area {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding-top: 1rem;
+    width: 100%;
+}
+
+.options-vertical {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 1rem;
+    width: 100%;
+}
+
+.option-item-vertical {
+    position: relative;
+    width: 100%;
+}
+
+.option-label-vertical {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: pointer;
+    padding: 8px 16px;
+    border-radius: 6px;
+    transition: all 0.3s ease;
+    background: #f8f9fa;
+    border: 2px solid #dee2e6;
+    margin: 0;
+    font-weight: 500;
+    color: #495057;
+    width: 100%;
+}
+
+.option-input:checked + .option-label-vertical {
+    background: #e7f3ff;
+    border-color: #0d6efd;
+    color: #0d6efd;
+}
+
+.option-label-vertical:hover {
+    background: #e9ecef;
+    transform: translateX(4px);
+}
+
+.option-input {
+    position: absolute;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.idk-option {
+    display: inline-flex;
+    align-items: center;
+    position: relative;
+    z-index: 1;
+}
+
+.idk-label {
+    background: #fff3cd;
+    border: 2px dashed #ffc107;
+    padding: 4px 12px;
+    border-radius: 20px;
+    transition: all 0.3s ease;
+    white-space: nowrap;
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    gap: 6px;
+    user-select: none;
+}
+
+.idk-input {
+    position: absolute;
+    opacity: 0;
+    cursor: pointer;
+    height: 100%;
+    width: 100%;
+    left: 0;
+    top: 0;
+    margin: 0;
+    z-index: 2;
+}
+
+.idk-label .emoji {
+    font-size: 0;
+    transition: all 0.3s ease;
+    opacity: 0;
+}
+
+.idk-input:checked + .idk-label .emoji {
+    font-size: 1.2rem;
+    opacity: 1;
+}
+
+.idk-label:hover {
+    background: #ffe5b4;
+    transform: translateY(-2px);
+}
+
+.idk-input:checked + .idk-label {
+    background: #ffc107;
+    color: #000;
+    border-style: solid;
+    padding-left: 8px;
+}
+
+.gap-2 {
+    gap: 0.75rem !important;
+}
+
+.card-header .badge {
+    min-width: 56px;
+    text-align: center;
+}
+
+.form-control {
+    border: 2px solid #dee2e6;
+    border-radius: 8px;
+    padding: 8px;
+    transition: all 0.3s ease;
+    width: 100%;
+}
+
+.form-control:focus {
+    border-color: #0d6efd;
+    box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
+}
+
+textarea.form-control {
+    min-height: 100px;
+    resize: vertical;
+}
+
+@media (max-width: 768px) {
+    .col-md-10, .col-md-2 {
+        width: 100%;
+    }
+    
+    .answer-area {
+        margin-top: 1rem;
+        padding-top: 0;
+    }
+
+    .options-vertical {
+        max-width: 200px;
+        margin: 0 auto;
+    }
+}
+
+.option-input:disabled + .option-label-vertical,
+.form-control:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    pointer-events: none;
+    background-color: #e9ecef;
+}
+
+.choice-text {
+    font-size: 16px;
+}
+
+.choice-emoji {
+    font-size: 20px;
+    min-width: 24px;
+    text-align: center;
+}
+</style>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const savedAnswers = {{ (saved_answers or {})|tojson }};
+const savedTimeSpent = {{ (saved_time_spent or 0)|int }};
+const saveProgressUrl = {{ url_for('save_quiz_progress', lesson_id=lesson.id)|tojson }};
+const csrfToken = document.querySelector('#quizForm input[name="csrf_token"]').value;
+
+let startTime = Date.now() - (savedTimeSpent * 1000);
+let timerInterval = setInterval(updateTimer, 1000);
+let isSubmitting = false;
+let saveInFlight = false;
+let saveQueued = false;
+let lastSavedSnapshot = '';
+let autosaveTimer = null;
+
+const questionOrder = Array.from(document.querySelectorAll('.question-container')).map(function(el) {
+    return el.getAttribute('data-question-id');
+});
+const questionTimes = {};
+const questionLocked = {};
+let activeQuestionId = null;
+let activeSegmentStart = Date.now();
+questionOrder.forEach(function(qid) {
+    const saved = (savedAnswers && savedAnswers[qid]) || {};
+    questionTimes[qid] = parseInt(saved.time_spent || 0, 10) || 0;
+    questionLocked[qid] = false;
+    const hidden = document.getElementById('question_time_' + qid);
+    if (hidden) hidden.value = String(questionTimes[qid]);
+});
+
+function formatClock(totalSeconds) {
+    const sec = Math.max(0, parseInt(totalSeconds || 0, 10) || 0);
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return m + ':' + String(s).padStart(2, '0');
+}
+
+function syncQuestionTimeInputs() {
+    questionOrder.forEach(function(qid) {
+        const hidden = document.getElementById('question_time_' + qid);
+        if (hidden) hidden.value = String(questionTimes[qid] || 0);
+    });
+}
+
+function getQuestionElapsed(qid) {
+    let total = questionTimes[qid] || 0;
+    if (qid === activeQuestionId) {
+        total += Math.max(0, Math.floor((Date.now() - activeSegmentStart) / 1000));
+    }
+    return total;
+}
+
+function updateQuestionTimerUI() {
+    questionOrder.forEach(function(qid) {
+        const card = document.querySelector('.question-container[data-question-id="' + qid + '"]');
+        if (!card) return;
+        const timerEl = card.querySelector('[data-role="live-timer"]');
+        const elapsed = getQuestionElapsed(qid);
+        const isActive = qid === activeQuestionId && !questionLocked[qid];
+        card.classList.toggle('is-active', isActive);
+        card.classList.toggle('is-timed', questionLocked[qid] || (questionTimes[qid] > 0 && !isActive));
+        if (timerEl) {
+            if (questionLocked[qid]) {
+                timerEl.textContent = '已用 ' + formatClock(elapsed);
+            } else if (isActive) {
+                timerEl.textContent = '计时中 ' + formatClock(elapsed);
+            } else if (elapsed > 0) {
+                timerEl.textContent = '已用 ' + formatClock(elapsed);
+            } else {
+                timerEl.textContent = '计时中 0:00';
+            }
+        }
+    });
+    syncQuestionTimeInputs();
+}
+
+function pauseActiveQuestion() {
+    if (!activeQuestionId) return;
+    const add = Math.max(0, Math.floor((Date.now() - activeSegmentStart) / 1000));
+    questionTimes[activeQuestionId] = (questionTimes[activeQuestionId] || 0) + add;
+    activeSegmentStart = Date.now();
+    syncQuestionTimeInputs();
+}
+
+function startQuestionTimer(qid) {
+    if (!qid) {
+        activeQuestionId = null;
+        updateQuestionTimerUI();
+        return;
+    }
+    activeQuestionId = qid;
+    activeSegmentStart = Date.now();
+    questionLocked[qid] = false;
+    updateQuestionTimerUI();
+}
+
+function findNextUnansweredQuestionId(fromIndex) {
+    for (let i = Math.max(0, fromIndex || 0); i < questionOrder.length; i++) {
+        const qid = questionOrder[i];
+        if (!hasAnsweredQuestion(qid)) return qid;
+    }
+    return null;
+}
+
+function hasAnsweredQuestion(qid) {
+    const card = document.querySelector('.question-container[data-question-id="' + qid + '"]');
+    if (!card) return false;
+    const idk = card.querySelector('.idk-input');
+    if (idk && idk.checked) return true;
+    if (card.querySelector('input[type="radio"]:checked')) return true;
+    const textInput = card.querySelector('input[type="text"]');
+    if (textInput && textInput.value.trim() !== '') return true;
+    const textarea = card.querySelector('textarea');
+    if (textarea && textarea.value.trim() !== '') return true;
+    return false;
+}
+
+function finalizeQuestionAndAdvance(qid) {
+    if (!qid || isRestoring) return;
+    if (questionLocked[qid]) {
+        scheduleAutosave(800);
+        return;
+    }
+    // 把当前活跃题时间落盘，再切到下一题
+    pauseActiveQuestion();
+    questionLocked[qid] = true;
+    syncQuestionTimeInputs();
+
+    const idx = questionOrder.indexOf(qid);
+    const nextId = findNextUnansweredQuestionId(idx + 1) || findNextUnansweredQuestionId(0);
+    if (nextId && nextId !== qid) {
+        startQuestionTimer(nextId);
+    } else {
+        // 全部答完：继续把剩余时间累加到最后一题，直到提交
+        activeQuestionId = qid;
+        activeSegmentStart = Date.now();
+        updateQuestionTimerUI();
+    }
+    scheduleAutosave(800);
+}
+
+function updateTimer() {
+    let elapsedTime = Math.floor((Date.now() - startTime) / 1000);
+    let minutes = Math.floor(elapsedTime / 60);
+    let seconds = elapsedTime % 60;
+    
+    document.getElementById('minutes').textContent = String(minutes).padStart(2, '0');
+    document.getElementById('seconds').textContent = String(seconds).padStart(2, '0');
+    document.getElementById('timeSpent').value = elapsedTime;
+    updateQuestionTimerUI();
+}
+
+function setSaveStatus(text, isError) {
+    const el = document.getElementById('saveStatus');
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle('text-warning', !!isError);
+    el.classList.toggle('text-white-50', !isError);
+}
+
+function applyIdkState(idkInput) {
+    const questionId = idkInput.id.replace('question_', '').replace('_idk', '');
+    const answerInputs = document.querySelectorAll(`[name="answer_${questionId}"]`);
+    const radioGroup = document.querySelectorAll(`input[type="radio"][name="answer_${questionId}"]`);
+
+    if (idkInput.checked) {
+        answerInputs.forEach(input => {
+            input.removeAttribute('required');
+            if (input.type === 'radio') {
+                input.checked = false;
+            } else {
+                input.value = '';
+            }
+            input.disabled = true;
+        });
+        radioGroup.forEach(radio => {
+            radio.checked = false;
+            radio.disabled = true;
+        });
+    } else {
+        answerInputs.forEach(input => {
+            if (input.type === 'radio' || input.type === 'text') {
+                input.setAttribute('required', '');
+            }
+            input.disabled = false;
+        });
+        radioGroup.forEach(radio => {
+            radio.disabled = false;
+        });
+    }
+}
+
+function collectAnswersPayload() {
+    pauseActiveQuestion();
+    const answers = {};
+    document.querySelectorAll('.question-container').forEach(function(questionDiv) {
+        const idkCheckbox = questionDiv.querySelector('.idk-input');
+        if (!idkCheckbox) return;
+        const questionId = idkCheckbox.id.replace('question_', '').replace('_idk', '');
+        const idk = !!idkCheckbox.checked;
+        let value = '';
+        if (!idk) {
+            const checkedRadio = questionDiv.querySelector('input[type="radio"]:checked');
+            const textInput = questionDiv.querySelector('input[type="text"]');
+            const textarea = questionDiv.querySelector('textarea');
+            if (checkedRadio) value = checkedRadio.value;
+            else if (textInput) value = textInput.value.trim();
+            else if (textarea) value = textarea.value.trim();
+        }
+        answers[questionId] = {
+            value: value,
+            idk: idk,
+            time_spent: getQuestionElapsed(questionId)
+        };
+    });
+    // pause 后继续当前题计时
+    if (activeQuestionId && !questionLocked[activeQuestionId]) {
+        activeSegmentStart = Date.now();
+    }
+    syncQuestionTimeInputs();
+    return answers;
+}
+
+function buildSaveSnapshot() {
+    return JSON.stringify({
+        time_spent: parseInt(document.getElementById('timeSpent').value || '0', 10),
+        answers: collectAnswersPayload()
+    });
+}
+
+async function saveProgress(options) {
+    const opts = options || {};
+    if (isSubmitting) return false;
+    if (saveInFlight) {
+        saveQueued = true;
+        return false;
+    }
+
+    const snapshot = buildSaveSnapshot();
+    if (!opts.force && snapshot === lastSavedSnapshot) {
+        if (opts.manual) setSaveStatus('进度无变化', false);
+        return true;
+    }
+
+    saveInFlight = true;
+    if (opts.manual) setSaveStatus('正在保存...', false);
+
+    try {
+        const payload = JSON.parse(snapshot);
+        const resp = await fetch(saveProgressUrl, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken
+            },
+            body: JSON.stringify(Object.assign({ csrf_token: csrfToken }, payload)),
+            keepalive: !!opts.keepalive
+        });
+        const data = await resp.json().catch(function() { return {}; });
+        if (!resp.ok || !data.success) {
+            throw new Error((data && data.message) || '保存失败');
+        }
+        lastSavedSnapshot = snapshot;
+        setSaveStatus('已自动保存 ' + (data.saved_at || ''), false);
+        return true;
+    } catch (err) {
+        setSaveStatus((err && err.message) || '保存失败', true);
+        return false;
+    } finally {
+        saveInFlight = false;
+        if (saveQueued) {
+            saveQueued = false;
+            scheduleAutosave(300);
+        }
+    }
+}
+
+function scheduleAutosave(delayMs) {
+    if (autosaveTimer) clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(function() {
+        saveProgress({ force: false });
+    }, delayMs || 1200);
+}
+
+function restoreSavedAnswers() {
+    Object.keys(savedAnswers || {}).forEach(function(qid) {
+        const item = savedAnswers[qid] || {};
+        const idkInput = document.getElementById('question_' + qid + '_idk');
+        if (item.idk && idkInput) {
+            idkInput.checked = true;
+            applyIdkState(idkInput);
+            return;
+        }
+        const value = item.value || '';
+        if (!value) return;
+        const radios = document.querySelectorAll('input[type="radio"][name="answer_' + qid + '"]');
+        let matchedRadio = null;
+        radios.forEach(function(radio) {
+            if (radio.value === value) matchedRadio = radio;
+        });
+        if (matchedRadio) {
+            matchedRadio.checked = true;
+            matchedRadio.dispatchEvent(new Event('change', { bubbles: true }));
+            return;
+        }
+        const textInput = document.querySelector('input[type="text"][name="answer_' + qid + '"]');
+        if (textInput) {
+            textInput.value = value;
+            return;
+        }
+        const textarea = document.querySelector('textarea[name="answer_' + qid + '"]');
+        if (textarea) {
+            textarea.value = value;
+            limitInput(textarea);
+        }
+    });
+}
+
+let isRestoring = false;
+
+// 处理"不会做"按钮的点击事件
+document.addEventListener('DOMContentLoaded', function() {
+    isRestoring = true;
+    restoreSavedAnswers();
+    questionOrder.forEach(function(qid) {
+        if (hasAnsweredQuestion(qid)) questionLocked[qid] = true;
+    });
+    const firstOpen = findNextUnansweredQuestionId(0) || questionOrder[questionOrder.length - 1] || null;
+    startQuestionTimer(firstOpen);
+    isRestoring = false;
+    updateTimer();
+    lastSavedSnapshot = buildSaveSnapshot();
+
+    const idkInputs = document.querySelectorAll('.idk-input');
+    
+    idkInputs.forEach(function(idkInput) {
+        idkInput.addEventListener('click', function() {
+            applyIdkState(this);
+            const qid = this.id.replace('question_', '').replace('_idk', '');
+            if (this.checked) {
+                finalizeQuestionAndAdvance(qid);
+            } else {
+                scheduleAutosave();
+            }
+        });
+    });
+
+    // 选择题emoji处理
+    const choiceEmojis = {
+        'A': '🍎',  // 苹果
+        'B': '🐝',  // 蜜蜂
+        'C': '🐱',  // 猫
+        'D': '🐕',  // 狗
+        'E': '🐘'   // 大象
+    };
+
+    // 为所有选择题选项添加点击事件
+    document.querySelectorAll('.option-input[type="radio"]').forEach(input => {
+        input.addEventListener('change', function() {
+            // 获取当前问题的所有选项
+            const questionId = this.name;
+            const allOptions = document.querySelectorAll(`input[name="${questionId}"]`);
+            
+            // 清除所有emoji
+            allOptions.forEach(option => {
+                const emojiSpan = option.nextElementSibling.querySelector('.choice-emoji');
+                emojiSpan.textContent = '';
+            });
+            
+            // 如果选中，显示对应的emoji
+            if (this.checked) {
+                const choice = this.value;
+                const emojiSpan = this.nextElementSibling.querySelector('.choice-emoji');
+                emojiSpan.textContent = choiceEmojis[choice];
+                const qid = questionId.replace('answer_', '');
+                finalizeQuestionAndAdvance(qid);
+            } else {
+                scheduleAutosave();
+            }
+        });
+    });
+
+    document.querySelectorAll('input[type="text"][name^="answer_"], textarea[name^="answer_"]').forEach(function(input) {
+        input.addEventListener('input', function() {
+            scheduleAutosave(1500);
+        });
+        input.addEventListener('change', function() {
+            const qid = this.name.replace('answer_', '');
+            if (this.value.trim() !== '') {
+                finalizeQuestionAndAdvance(qid);
+            } else {
+                scheduleAutosave(500);
+            }
+        });
+        input.addEventListener('blur', function() {
+            const qid = this.name.replace('answer_', '');
+            if (this.value.trim() !== '' && !questionLocked[qid]) {
+                finalizeQuestionAndAdvance(qid);
+            }
+        });
+    });
+
+    const saveBtn = document.getElementById('saveProgressBtn');
+    if (saveBtn) {
+        saveBtn.addEventListener('click', function() {
+            saveProgress({ force: true, manual: true });
+        });
+    }
+
+    // 离开页面时尽量保存一次
+    window.addEventListener('pagehide', function() {
+        if (!isSubmitting) {
+            saveProgress({ force: true, keepalive: true });
+        }
+    });
+    setInterval(function() {
+        if (!isSubmitting) saveProgress({ force: false });
+    }, 30000);
+});
+
+// 提交表单时停止计时器并添加防重复提交逻辑
+document.getElementById('quizForm').addEventListener('submit', function(e) {
+    // 如果正在提交，阻止重复提交
+    if (isSubmitting) {
+        e.preventDefault();
+        return false;
+    }
+    
+    // 验证表单：检查是否有必填题未答
+    const allQuestions = document.querySelectorAll('.question-container');
+    let hasUnanswered = false;
+    let unansweredQuestions = [];
+    
+    allQuestions.forEach(function(questionDiv, index) {
+        const questionNumber = index + 1;
+        const idkCheckbox = questionDiv.querySelector('.idk-input');
+        const isIdkChecked = idkCheckbox && idkCheckbox.checked;
+        
+        // 如果没有选择IDK，检查是否有答案
+        if (!isIdkChecked) {
+            const radioInputs = questionDiv.querySelectorAll('input[type="radio"]');
+            const textInputs = questionDiv.querySelectorAll('input[type="text"]');
+            const textareaInputs = questionDiv.querySelectorAll('textarea');
+            
+            let hasAnswer = false;
+            
+            // 检查选择题
+            if (radioInputs.length > 0) {
+                radioInputs.forEach(function(radio) {
+                    if (radio.checked) hasAnswer = true;
+                });
+            }
+            
+            // 检查填空题
+            if (textInputs.length > 0) {
+                textInputs.forEach(function(input) {
+                    if (input.value.trim() !== '') hasAnswer = true;
+                });
+            }
+            
+            // 检查解答题（解答题可以为空）
+            if (textareaInputs.length > 0) {
+                hasAnswer = true; // 解答题允许空白提交
+            }
+            
+            if (!hasAnswer && (radioInputs.length > 0 || textInputs.length > 0)) {
+                hasUnanswered = true;
+                unansweredQuestions.push(questionNumber);
+            }
+        }
+    });
+    
+    // 如果有未答题且未选择IDK，提示用户
+    if (hasUnanswered) {
+        e.preventDefault();
+        const message = `以下题目尚未作答：第 ${unansweredQuestions.join('、')} 题\n\n如果确实不会做，请点击"IDK 不会做！"按钮\n或者填写答案后再提交。`;
+        alert(message);
+        return false;
+    }
+    
+    // 确认提交
+    if (!confirm('确定要提交答案吗？提交后将无法修改。')) {
+        e.preventDefault();
+        return false;
+    }
+
+    // 提交前结算每题用时到隐藏字段
+    pauseActiveQuestion();
+    syncQuestionTimeInputs();
+    
+    // 获取提交按钮
+    const submitBtn = this.querySelector('button[type="submit"]');
+    
+    // 标记为正在提交
+    isSubmitting = true;
+    
+    // 停止计时器
+    clearInterval(timerInterval);
+    
+    // 禁用提交按钮并显示加载状态
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>提交中...';
+    
+    // 添加页面遮罩，防止用户操作
+    const overlay = document.createElement('div');
+    overlay.id = 'submitOverlay';
+    overlay.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.5);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        z-index: 9999;
+    `;
+    overlay.innerHTML = `
+        <div style="background: white; padding: 30px; border-radius: 10px; text-align: center; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+            <div class="spinner-border text-primary mb-3" role="status" style="width: 3rem; height: 3rem;">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <h5>正在提交答案...</h5>
+            <p class="text-muted mb-0">请稍候，不要关闭页面</p>
+        </div>
+    `;
+    document.body.appendChild(overlay);
+    
+    // 设置超时保护（30秒后恢复，防止网络问题导致永久锁定）
+    setTimeout(function() {
+        if (isSubmitting) {
+            isSubmitting = false;
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '提交答案';
+            const existingOverlay = document.getElementById('submitOverlay');
+            if (existingOverlay) {
+                existingOverlay.remove();
+            }
+            alert('提交超时，请检查网络连接后重试');
+        }
+    }, 30000);
+});
+
+function limitInput(input) {
+    // 只对解答题textarea生效
+    if (input.tagName !== 'TEXTAREA' || !input.hasAttribute('data-word-limit')) return;
+    
+    const limit = parseInt(input.getAttribute('data-word-limit'));
+    const tip = input.parentElement.querySelector('.word-limit-tip');
+    const countSpan = tip.querySelector('.current-count');
+    
+    // 获取当前输入值并计算长度
+    let val = input.value;
+    let len = val.length;
+    
+    // 如果超过限制，截取文本
+    if (len > limit) {
+        input.value = val.slice(0, limit);
+        len = limit;
+    }
+    
+    // 更新字数统计
+    countSpan.textContent = len;
+    
+    // 如果接近限制，添加警告样式
+    if (len >= limit * 0.9) {
+        tip.style.color = '#dc3545';
+    } else {
+        tip.style.color = '#6c757d';
+    }
+}
+
+// 页面加载时初始化字数统计
+window.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('textarea.answer-input').forEach(function(input) {
+        limitInput(input);
+    });
+});
+</script>
+{% endblock %} 
