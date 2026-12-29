@@ -4,17 +4,28 @@
 <div class="container">
     <div class="card">
         <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-4">
+            <div class="lesson-page-head mb-4">
                 <h2 class="card-title mb-0">课程管理</h2>
-                <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#activeLessonsModal">
-                        <i class="fas fa-list-check"></i> 已激活课件
-                        {% set active_count = lessons|selectattr('is_active')|list|length %}
-                        {% if active_count %}<span class="badge bg-success ms-1">{{ active_count }}</span>{% endif %}
-                    </button>
-                    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addLessonModal">
-                        <i class="fas fa-plus"></i> 添加课程
-                    </button>
+                <div class="lesson-page-tools">
+                    <form action="{{ url_for('admin_set_student_theme') }}" method="post" class="theme-switch" title="切换后学生刷新即可看到，不影响答题数据">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <span class="theme-switch-label">学生端外观</span>
+                        <div class="theme-switch-pills" role="group" aria-label="学生端页面版本">
+                            <button type="submit" name="student_page_theme" value="original" class="{% if student_page_theme not in ['v1', 'color'] %}is-active{% endif %}">原版</button>
+                            <button type="submit" name="student_page_theme" value="v1" class="{% if student_page_theme == 'v1' %}is-active{% endif %}">冷酷风格</button>
+                            <button type="submit" name="student_page_theme" value="color" class="{% if student_page_theme == 'color' %}is-active{% endif %}">色彩风格</button>
+                        </div>
+                    </form>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#activeLessonsModal">
+                            <i class="fas fa-list-check"></i> 已激活课件
+                            {% set active_count = lessons|selectattr('is_active')|list|length %}
+                            {% if active_count %}<span class="badge bg-success ms-1">{{ active_count }}</span>{% endif %}
+                        </button>
+                        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addLessonModal">
+                            <i class="fas fa-plus"></i> 添加课程
+                        </button>
+                    </div>
                 </div>
             </div>
             
@@ -355,6 +366,66 @@
 
 .card-title {
     color: #333;
+}
+
+.lesson-page-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+}
+.lesson-page-tools {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+}
+.theme-switch {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.theme-switch-label {
+    color: #6c757d;
+    font-size: 0.86rem;
+    white-space: nowrap;
+}
+.theme-switch-pills {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 999px;
+    background: #f1f3f5;
+    border: 1px solid #e6e8eb;
+}
+.theme-switch-pills button {
+    border: 0;
+    background: transparent;
+    color: #5c6770;
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+.theme-switch-pills button:hover {
+    color: #0d6efd;
+}
+.theme-switch-pills button.is-active {
+    background: #0d6efd;
+    color: #fff;
+    box-shadow: 0 4px 10px rgba(13, 110, 253, 0.22);
+}
+
+@media (max-width: 768px) {
+    .lesson-page-head,
+    .lesson-page-tools,
+    .theme-switch {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .lesson-page-tools { align-items: stretch; }
+    .theme-switch-pills { width: 100%; }
+    .theme-switch-pills button { flex: 1; }
 }
 
 .table th {

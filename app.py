@@ -1312,7 +1312,7 @@ def admin_set_student_theme():
     theme = (request.form.get('student_page_theme') or '').strip()
     if theme not in (STUDENT_THEME_ORIGINAL, STUDENT_THEME_V1, STUDENT_THEME_COLOR):
         flash('无效的学生端页面版本', 'error')
-        return redirect(url_for('admin_dashboard'))
+        return redirect(url_for('admin_lessons'))
     _ensure_app_setting_table()
     row = AppSetting.query.get(STUDENT_THEME_KEY)
     if row is None:
@@ -1322,7 +1322,7 @@ def admin_set_student_theme():
         row.value = theme
     db.session.commit()
     flash('学生端页面版本已更新，学生刷新后即可看到', 'success')
-    return redirect(url_for('admin_dashboard'))
+    return redirect(url_for('admin_lessons'))
 
 @app.route('/admin/users')
 @app.route('/admin/users/<int:class_id>')

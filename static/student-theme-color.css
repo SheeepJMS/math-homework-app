@@ -162,6 +162,11 @@ body.student-theme-color .btn-success {
     color: #1d8f82 !important;
     border: 0 !important;
 }
+body.student-theme-color .btn-kp {
+    background: #e7f1ff !important;
+    color: #1d6fd8 !important;
+    border: 0 !important;
+}
 body.student-theme-color .btn-info {
     background: #eef0ff !important;
     color: #4d43c7 !important;

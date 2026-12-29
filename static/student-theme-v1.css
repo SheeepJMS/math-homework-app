@@ -93,6 +93,11 @@ body.student-theme-v1 .btn-outline-secondary {
     color: var(--v1-ink) !important;
     border: 1px solid var(--v1-line) !important;
 }
+body.student-theme-v1 .btn-kp {
+    background: #eef4fb !important;
+    color: #1f5f99 !important;
+    border: 1px solid #c5d7ea !important;
+}
 body.student-theme-v1 .btn-danger {
     color: var(--v1-low) !important;
     border-color: #e4cfcf !important;
