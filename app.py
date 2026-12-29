@@ -396,6 +396,9 @@ STUDENT_THEME_KEY = 'student_page_theme'
 STUDENT_THEME_ORIGINAL = 'original'
 STUDENT_THEME_V1 = 'v1'
 STUDENT_THEME_COLOR = 'color'
+LOGIN_THEME_KEY = 'login_page_theme'
+LOGIN_THEME_ORIGINAL = 'original'
+LOGIN_THEME_V1 = 'v1'
 _app_setting_ready = False
 
 
@@ -408,7 +411,10 @@ def _ensure_app_setting_table():
         row = AppSetting.query.get(STUDENT_THEME_KEY)
         if row is None:
             db.session.add(AppSetting(key=STUDENT_THEME_KEY, value=STUDENT_THEME_ORIGINAL))
-            db.session.commit()
+        login_row = AppSetting.query.get(LOGIN_THEME_KEY)
+        if login_row is None:
+            db.session.add(AppSetting(key=LOGIN_THEME_KEY, value=LOGIN_THEME_ORIGINAL))
+        db.session.commit()
         _app_setting_ready = True
     except Exception:
         db.session.rollback()
@@ -425,6 +431,17 @@ def get_student_page_theme():
     except Exception:
         db.session.rollback()
     return STUDENT_THEME_ORIGINAL
+
+
+def get_login_page_theme():
+    _ensure_app_setting_table()
+    try:
+        row = AppSetting.query.get(LOGIN_THEME_KEY)
+        if row and row.value == LOGIN_THEME_V1:
+            return LOGIN_THEME_V1
+    except Exception:
+        db.session.rollback()
+    return LOGIN_THEME_ORIGINAL
 
 
 def student_template(name):
@@ -445,7 +462,10 @@ def get_dashboard_section():
 
 @app.context_processor
 def inject_student_page_theme():
-    return {'student_page_theme': get_student_page_theme()}
+    return {
+        'student_page_theme': get_student_page_theme(),
+        'login_page_theme': get_login_page_theme(),
+    }
 
 # 用户答题记录模型
 class UserAnswer(db.Model):
@@ -1198,7 +1218,15 @@ def login():
         else:
             print(f"用户不存在: {username}")  # 添加日志
             flash('用户名不存在')
+    if get_login_page_theme() == LOGIN_THEME_V1:
+        return render_template('login_v1.html')
     return render_template('login.html')
+
+
+@app.route('/login/page-version')
+def login_page_version():
+    """登录页未登录也可读取当前登录页版本，不返回其他后台设置。"""
+    return jsonify({'login_page_theme': get_login_page_theme()})
 
 @app.route('/register', methods=['GET', 'POST'])
 def register():
@@ -1244,6 +1272,8 @@ def register():
         return redirect(url_for('login'))
     
     classes = Class.query.filter_by(is_active=True).all()
+    if get_login_page_theme() == LOGIN_THEME_V1:
+        return render_template('register_v1.html', classes=classes)
     return render_template('register.html', classes=classes)
 
 @app.route('/logout')
@@ -1322,6 +1352,25 @@ def admin_set_student_theme():
         row.value = theme
     db.session.commit()
     flash('学生端页面版本已更新，学生刷新后即可看到', 'success')
+    return redirect(url_for('admin_lessons'))
+
+
+@app.route('/admin/settings/login-theme', methods=['POST'])
+@admin_required
+def admin_set_login_theme():
+    theme = (request.form.get('login_page_theme') or '').strip()
+    if theme not in (LOGIN_THEME_ORIGINAL, LOGIN_THEME_V1):
+        flash('无效的登录页版本', 'error')
+        return redirect(url_for('admin_lessons'))
+    _ensure_app_setting_table()
+    row = AppSetting.query.get(LOGIN_THEME_KEY)
+    if row is None:
+        row = AppSetting(key=LOGIN_THEME_KEY, value=theme)
+        db.session.add(row)
+    else:
+        row.value = theme
+    db.session.commit()
+    flash('登录注册页版本已更新，刷新登录或注册页即可看到', 'success')
     return redirect(url_for('admin_lessons'))
 
 @app.route('/admin/users')

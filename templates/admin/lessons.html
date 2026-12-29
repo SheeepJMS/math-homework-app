@@ -16,6 +16,14 @@
                             <button type="submit" name="student_page_theme" value="color" class="{% if student_page_theme == 'color' %}is-active{% endif %}">色彩风格</button>
                         </div>
                     </form>
+                    <form action="{{ url_for('admin_set_login_theme') }}" method="post" class="theme-switch" title="切换后刷新登录页即可看到，默认原版">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <span class="theme-switch-label">登录注册页</span>
+                        <div class="theme-switch-pills" role="group" aria-label="登录注册页版本">
+                            <button type="submit" name="login_page_theme" value="original" class="{% if login_page_theme != 'v1' %}is-active{% endif %}">原版</button>
+                            <button type="submit" name="login_page_theme" value="v1" class="{% if login_page_theme == 'v1' %}is-active{% endif %}">设计版1</button>
+                        </div>
+                    </form>
                     <div class="d-flex gap-2">
                         <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#activeLessonsModal">
                             <i class="fas fa-list-check"></i> 已激活课件

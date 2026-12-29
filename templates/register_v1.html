@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>注册</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='login-theme-v1.css') }}">
+</head>
+<body class="login-v1">
+    <div class="login-v1-shell">
+        <section class="login-v1-hero" aria-label="注册页插图">
+            <picture>
+                <source srcset="{{ url_for('static', filename='login/login-hero-wide-v3.webp') }}" type="image/webp">
+                <img src="{{ url_for('static', filename='login/login-hero-wide-v3.png') }}"
+                     alt="Burning Math：头发燃成烈火、正在赶数学作业的卡通学生"
+                     class="login-v1-hero-img">
+            </picture>
+        </section>
+
+        <section class="login-v1-panel">
+            <div class="login-v1-decor" aria-hidden="true">
+                <span class="login-v1-blob login-v1-blob-a"></span>
+                <span class="login-v1-blob login-v1-blob-b"></span>
+                <svg class="login-v1-star login-v1-star-a" viewBox="0 0 24 24"><path d="M12 2.4l2.2 6.6H21l-5.4 4 2.1 6.6L12 15.8 6.3 19.6 8.4 13 3 9h6.8z"/></svg>
+                <svg class="login-v1-star login-v1-star-b" viewBox="0 0 24 24"><path d="M12 2.4l2.2 6.6H21l-5.4 4 2.1 6.6L12 15.8 6.3 19.6 8.4 13 3 9h6.8z"/></svg>
+                <span class="login-v1-dot login-v1-dot-a"></span>
+                <span class="login-v1-dot login-v1-dot-b"></span>
+                <span class="login-v1-dot login-v1-dot-c"></span>
+            </div>
+
+            <div class="login-v1-card is-register">
+                <h2>创建账号 ✨</h2>
+                {% with messages = get_flashed_messages() %}
+                    {% if messages %}
+                        {% for message in messages %}
+                            {% if message not in ['登录成功！', '已退出登录', '注册成功！请登录'] %}
+                            <div class="login-v1-error">{{ message }}</div>
+                            {% endif %}
+                        {% endfor %}
+                    {% endif %}
+                {% endwith %}
+                <form method="post" action="{{ url_for('register') }}" class="login-v1-form" id="registerForm">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label class="login-v1-field" for="username">
+                        <span>用户名</span>
+                        <span class="login-v1-input">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.2 4.2 0 1 0-4.2-4.2A4.2 4.2 0 0 0 12 12zm0 2.1c-3.5 0-7.5 1.8-7.5 4.2V20h15v-1.7c0-2.4-4-4.2-7.5-4.2z"/></svg>
+                            <input type="text" id="username" name="username" required autocomplete="username">
+                        </span>
+                    </label>
+                    <label class="login-v1-field" for="password">
+                        <span>密码</span>
+                        <span class="login-v1-input">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2zm-6 7.7V18h2v-1.3a1.5 1.5 0 1 0-2 0zM9.5 9V7a2.5 2.5 0 0 1 5 0v2z"/></svg>
+                            <input type="password" id="password" name="password" required autocomplete="new-password">
+                        </span>
+                        <small class="login-v1-hint">密码长度至少6位</small>
+                    </label>
+                    <label class="login-v1-field" for="confirm_password">
+                        <span>确认密码</span>
+                        <span class="login-v1-input">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2zm-6 7.7V18h2v-1.3a1.5 1.5 0 1 0-2 0zM9.5 9V7a2.5 2.5 0 0 1 5 0v2z"/></svg>
+                            <input type="password" id="confirm_password" name="confirm_password" required autocomplete="new-password">
+                        </span>
+                        <small class="password-error login-v1-hint is-error" style="display: none;">两次输入的密码不一致</small>
+                    </label>
+                    <label class="login-v1-field" for="parent_email">
+                        <span>家长邮箱</span>
+                        <span class="login-v1-input">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zm0 2v.4l8 5 8-5V8l-8 5-8-5z"/></svg>
+                            <input type="email" id="parent_email" name="parent_email" required placeholder="用于作业未完成提醒" autocomplete="email">
+                        </span>
+                        <small class="login-v1-hint">请填写家长常用邮箱，未完成作业时会发送提醒</small>
+                    </label>
+                    <label class="login-v1-field" for="class_id">
+                        <span>选择班级</span>
+                        <span class="login-v1-input">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v2H4V5zm0 6h16v2H4v-2zm0 6h10v2H4v-2z"/></svg>
+                            <select id="class_id" name="class_id" required>
+                                <option value="">请选择班级</option>
+                                {% for class in classes %}
+                                <option value="{{ class.id }}">{{ class.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </span>
+                    </label>
+                    <button type="submit" class="login-v1-submit" id="submitBtn">注册</button>
+                </form>
+                <p class="login-v1-register">
+                    已有账号？<a href="{{ url_for('login') }}">立即登录</a>
+                </p>
+            </div>
+        </section>
+    </div>
+    <script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const form = document.getElementById('registerForm');
+        const password = document.getElementById('password');
+        const confirmPassword = document.getElementById('confirm_password');
+        const submitBtn = document.getElementById('submitBtn');
+        const passwordError = document.querySelector('.password-error');
+
+        function validatePasswords() {
+            if (password.value !== confirmPassword.value) {
+                passwordError.style.display = 'block';
+                submitBtn.disabled = true;
+                return false;
+            }
+            passwordError.style.display = 'none';
+            submitBtn.disabled = false;
+            return true;
+        }
+
+        password.addEventListener('input', validatePasswords);
+        confirmPassword.addEventListener('input', validatePasswords);
+
+        form.addEventListener('submit', function(e) {
+            if (!validatePasswords()) {
+                e.preventDefault();
+            }
+        });
+    });
+    </script>
+</body>
+</html>
