@@ -174,7 +174,14 @@
                             <td>{{ quiz.completed_at.strftime('%Y-%m-%d %H:%M') }}</td>
                             <td>{{ quiz.correct_rate|round(1) }}%</td>
                             <td>
-                                <div class="btn-group" role="group">
+                                <div class="btn-group history-actions" role="group">
+                                    {% if lesson.courseware_files %}
+                                    <a href="{{ url_for('download_courseware', courseware_id=lesson.courseware_files[0].id) }}"
+                                       class="btn btn-success btn-sm me-2"
+                                       title="下载课件">
+                                        <i class="fas fa-download"></i> 下载课件
+                                    </a>
+                                    {% endif %}
                                     {% if lesson.video_url %}
                                     <a href="{{ url_for('lesson_replay', lesson_id=lesson.id) }}" target="_blank" rel="noopener noreferrer" class="btn btn-info btn-sm">
                                         <i class="fas fa-video"></i> 查看回放
@@ -613,6 +620,15 @@
 
 .history-list td:last-child {
     text-align: right;
+}
+
+.history-actions {
+    display: inline-flex;
+    flex-wrap: nowrap;
+}
+.history-actions .btn {
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .cute-face {
