@@ -3730,6 +3730,17 @@ def student_dashboard_admin(user_id):
 @app.route('/student/wrong_questions')
 @login_required
 def wrong_questions():
+    user_id = request.args.get('user_id', type=int)
+    is_admin_view = bool(getattr(current_user, 'is_admin', False) and user_id)
+    if is_admin_view:
+        student = User.query.get_or_404(user_id)
+        if student.is_admin:
+            flash('无法查看管理员的错题本')
+            return redirect(url_for('admin_users'))
+        target_user = student
+    else:
+        target_user = current_user
+
     # 获取用户所有的错题记录
     wrong_answers = (db.session.query(
         UserAnswer, Question, Lesson, QuizHistory
@@ -3740,7 +3751,7 @@ def wrong_questions():
     ).join(
         QuizHistory, UserAnswer.quiz_history_id == QuizHistory.id
     ).filter(
-        UserAnswer.user_id == current_user.id,
+        UserAnswer.user_id == target_user.id,
         UserAnswer.is_correct == False,
         _quiz_completed_filter(),
     ).order_by(
@@ -3779,9 +3790,11 @@ def wrong_questions():
 
     return render_template(
         student_template('wrong_questions.html'),
+        current_user=target_user,
         wrong_answers=wrong_answers,
         lessons=lessons,
-        images=images
+        images=images,
+        is_admin_view=is_admin_view
     )
 
 @app.route('/admin/lesson/<int:lesson_id>/upload_video', methods=['POST'])

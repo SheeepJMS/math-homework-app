@@ -36,12 +36,10 @@
                class="{% if nav_section == 'current' %}is-active{% endif %}">
                 <i class="fas fa-pencil-alt"></i><span>当前作业</span>
             </a>
-            {% if not is_admin_view %}
-            <a href="{{ url_for('wrong_questions') }}"
+            <a href="{{ url_for('wrong_questions', user_id=current_user.id) if is_admin_view else url_for('wrong_questions') }}"
                class="{% if nav_section == 'wrong' %}is-active{% endif %}">
                 <i class="fas fa-book"></i><span>错题本</span>
             </a>
-            {% endif %}
             <a href="{{ url_for(dash_endpoint, section='history', **dash_kwargs) }}"
                class="{% if nav_section == 'history' %}is-active{% endif %}">
                 <i class="fas fa-history"></i><span>以往作业</span>

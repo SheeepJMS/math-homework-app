@@ -175,11 +175,9 @@
     <div class="card mb-4 v1-history-card">
         <div class="v1-history-head">
             <h2>{% if section == 'home' %}历史课程{% else %}以往作业{% endif %}</h2>
-            {% if not is_admin_view %}
-            <a href="{{ url_for('wrong_questions') }}" class="btn btn-danger btn-sm">
+            <a href="{{ url_for('wrong_questions', user_id=current_user.id) if is_admin_view else url_for('wrong_questions') }}" class="btn btn-danger btn-sm">
                 <i class="fas fa-book"></i> 错题本
             </a>
-            {% endif %}
         </div>
         {% if history_data %}
         <div class="v1-history-list">
