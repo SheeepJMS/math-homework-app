@@ -1,0 +1,655 @@
+{% extends "student_color/base.html" %}
+
+{% block title %}答题历史{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row">
+        <div class="col-12">
+            <h2 class="mb-4">{{ lesson.title }} - 答题历史</h2>
+            
+            {% if is_admin_view %}
+            <div class="admin-controls mb-4">
+                <a href="{{ url_for('admin_dashboard') }}" class="btn btn-primary">
+                    <i class="fas fa-arrow-left"></i> 返回管理员首页
+                </a>
+                <a href="{{ url_for('admin_users') }}" class="btn btn-secondary ms-2">
+                    <i class="fas fa-users"></i> 用户管理
+                </a>
+                <a href="{{ url_for('lesson_students', lesson_id=lesson.id) }}" class="btn btn-outline-secondary ms-2">
+                    <i class="fas fa-list"></i> 返回作业名单
+                </a>
+                {% if quiz_history %}
+                <form action="{{ url_for('ai_regrade_quiz', quiz_history_id=quiz_history[0].id) }}" method="post" class="d-inline ms-2"
+                      onsubmit="return confirm('对判错题与解答题调用 GPT 重新判定？可能产生 API 费用。');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-outline-primary">
+                        <i class="fas fa-robot"></i> AI 重判本卷
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            {% if not quiz_history %}
+            <div class="alert alert-info">
+                <h4 class="alert-heading">还没有答题记录！</h4>
+                <p>您还没有完成这门课程的任何测验。现在开始答题吧！</p>
+                <hr>
+                <a href="{{ url_for('start_quiz', lesson_id=lesson.id) }}" class="btn btn-primary">
+                    开始答题
+                </a>
+            </div>
+            {% else %}
+            <!-- 答题统计 -->
+            <div class="card mb-4">
+                <div class="card-body">
+                    <div class="row align-items-center">
+                        <div class="col-md-4">
+                            <div class="progress-circle-container">
+                                <div class="progress-circle" data-percentage="{{ (quiz_history[0].correct_answers / quiz_history[0].total_questions * 100)|round|int }}">
+                                    <div class="progress-circle-inner">
+                                        <div class="progress-circle-value">
+                                            {{ (quiz_history[0].correct_answers / quiz_history[0].total_questions * 100)|round|int }}%
+                                        </div>
+                                        <div class="progress-circle-label">正确率</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-8">
+                            <div class="row stats">
+                                <div class="col-md-4">
+                                    <div class="stat-item">
+                                        <div class="stat-value">{{ quiz_history[0].total_questions }}</div>
+                                        <div class="stat-label">总题数</div>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="stat-item">
+                                        <div class="stat-value text-danger">{{ quiz_history[0].total_questions - quiz_history[0].correct_answers }}</div>
+                                        <div class="stat-label">错题数</div>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="stat-item">
+                                        <div class="stat-value">{{ quiz_history[0].time_spent }}秒</div>
+                                        <div class="stat-label">答题用时</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="mt-3 text-muted">
+                                完成时间：{{ quiz_history[0].completed_at.strftime('%Y-%m-%d %H:%M:%S') }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 试题和解析 -->
+            {% for answer in latest_answers %}
+            <div class="card mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        <h5 class="mb-0 me-1">第{{ answer.question.question_number }}题</h5>
+                        <span class="badge {% if answer.question.type == 'choice' %}bg-primary{% elif answer.question.type == 'proof' %}bg-warning{% else %}bg-info{% endif %}">
+                            {% if answer.question.type == 'choice' %}选择题
+                            {% elif answer.question.type == 'proof' %}证明题
+                            {% else %}填空题{% endif %}
+                        </span>
+                        {% set q_seconds = answer.time_spent if answer.time_spent is not none else 0 %}
+                        {% if q_seconds and q_seconds > 0 %}
+                        {% set pace = answer.pace_label %}
+                        {% set q_m = (q_seconds // 60) %}
+                        {% set q_s = (q_seconds % 60) %}
+                        <span class="question-time-badge pace-{{ answer.pace_key }}" title="本题用时">
+                            <i class="far fa-clock"></i>
+                            {% if q_m > 0 %}{{ q_m }}分{% endif %}{{ '%02d'|format(q_s) }}秒
+                            {% if pace %}<span class="pace-tag">{{ pace }}</span>{% endif %}
+                        </span>
+                        {% endif %}
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button"
+                                class="btn btn-sm btn-outline-info ai-tutor-btn"
+                                data-answer-id="{{ answer.id }}"
+                                data-qnum="{{ answer.question.question_number }}">
+                            <i class="fas fa-chalkboard-teacher"></i> AI 答疑
+                        </button>
+                        <div class="result-badge {% if answer.is_correct %}correct{% else %}incorrect{% endif %}">
+                            <i class="fas {% if answer.is_correct %}fa-check{% else %}fa-times{% endif %}"></i>
+                            {{ '正确' if answer.is_correct else '错误' }}
+                            {% if is_admin_view %}
+                            <form action="{{ url_for('mark_answer', user_answer_id=answer.id) }}" method="post" style="display:inline; margin-left:10px;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="is_correct" value="{{ not answer.is_correct }}">
+                                <button type="submit" class="btn btn-sm {% if answer.is_correct %}btn-danger{% else %}btn-success{% endif %}">
+                                    {% if answer.is_correct %}改为错{% else %}改为对{% endif %}
+                                </button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <!-- 试题 -->
+                        <div class="col-md-6">
+                            <div class="question-section">
+                                <h6 class="section-title">
+                                    <i class="fas fa-question-circle me-2"></i>试题
+                                </h6>
+                                {% set question_number = answer.question.question_number %}
+                                {% for file in exam_files %}
+                                    {% if file.page_number == question_number %}
+                                    <div class="question-image-container">
+                                        <img src="{{ file.path }}" 
+                                             class="img-fluid" 
+                                             alt="试题图片">
+                                    </div>
+                                    {% endif %}
+                                {% endfor %}
+                            </div>
+                            
+                            <div class="answer-info mt-3">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div>
+                                        <div class="standard-answer">
+                                            <strong>标准答案：</strong> {{ answer.question.answer }}
+                                        </div>
+                                        <div class="your-answer mt-1 {% if answer.answer != answer.question.answer %}text-danger{% endif %}">
+                                            <strong>你的答案：</strong> 
+                                            {% if answer.answer == 'IDK' %}
+                                                不会做
+                                            {% elif answer.answer == '' %}
+                                                未作答
+                                            {% else %}
+                                                {{ answer.answer }}
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- 解析 -->
+                        <div class="col-md-6">
+                            <div class="explanation-section">
+                                <h6 class="section-title">
+                                    <i class="fas fa-book-open me-2"></i>解析
+                                </h6>
+                                {% for file in explanation_files %}
+                                    {% if file.page_number == question_number %}
+                                    <div class="explanation-image-container">
+                                        <img src="{{ file.path }}" 
+                                             class="img-fluid" 
+                                             alt="解析图片">
+                                    </div>
+                                    {% endif %}
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- AI 导学弹窗 -->
+<div class="modal fade" id="aiTutorModal" tabindex="-1" aria-labelledby="aiTutorModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="aiTutorModalLabel">AI 答疑</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted small">AI 会结合题目与解析一步步提问引导你。</span>
+                    <span class="badge bg-secondary" id="aiTutorTurns">0/10</span>
+                </div>
+                <div id="aiTutorChat" class="ai-tutor-chat"></div>
+                <div id="aiTutorFallback" class="alert alert-warning d-none mb-0 mt-3" role="alert">
+                    该题需要询问老师答疑
+                </div>
+            </div>
+            <div class="modal-footer flex-column align-items-stretch">
+                <div class="input-group">
+                    <input type="text" class="form-control" id="aiTutorInput" placeholder="写下你的想法或疑问…" maxlength="2000" autocomplete="off">
+                    <button class="btn btn-primary" type="button" id="aiTutorSend">发送</button>
+                </div>
+                <div class="form-text" id="aiTutorStatus"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.section-title {
+    color: #495057;
+    margin-bottom: 1rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 2px solid #e9ecef;
+}
+
+.ai-tutor-chat {
+    min-height: 280px;
+    max-height: 50vh;
+    overflow-y: auto;
+    background: #f8f9fa;
+    border-radius: 8px;
+    padding: 12px;
+}
+
+.ai-tutor-bubble {
+    max-width: 88%;
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 0.95rem;
+    line-height: 1.45;
+}
+
+.ai-tutor-bubble.assistant {
+    background: #fff;
+    border: 1px solid #e9ecef;
+    margin-right: auto;
+}
+
+.ai-tutor-bubble.user {
+    background: #0d6efd;
+    color: #fff;
+    margin-left: auto;
+}
+
+.ai-tutor-bubble.system {
+    background: #fff3cd;
+    border: 1px solid #ffecb5;
+    margin: 0 auto 10px;
+    max-width: 100%;
+    text-align: center;
+}
+
+.ai-tutor-btn {
+    white-space: nowrap;
+}
+
+.question-image-container,
+.explanation-image-container {
+    background: #f8f9fa;
+    padding: 15px;
+    border-radius: 8px;
+    text-align: center;
+    margin-bottom: 1rem;
+}
+
+.img-fluid {
+    max-width: 100%;
+    height: auto;
+    max-height: 300px;
+    object-fit: contain;
+}
+
+.answer-info {
+    background: #f8f9fa;
+    padding: 15px;
+    border-radius: 8px;
+}
+
+.standard-answer {
+    color: #28a745;
+}
+
+.your-answer {
+    color: #333;
+}
+
+.your-answer.text-danger {
+    color: #dc3545 !important;
+}
+
+.result-badge {
+    padding: 8px 16px;
+    border-radius: 20px;
+    font-weight: 500;
+}
+
+.result-badge.correct {
+    background-color: #28a745;
+    color: white;
+}
+
+.result-badge.incorrect {
+    background-color: #dc3545;
+    color: white;
+}
+
+.question-time-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    background: #f1f5f9;
+    color: #475569;
+}
+
+.question-time-badge .pace-tag {
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.7);
+}
+
+.question-time-badge.pace-very-fast {
+    background: #e8f5e9;
+    color: #2e7d32;
+}
+.question-time-badge.pace-fast {
+    background: #e3f2fd;
+    color: #1565c0;
+}
+.question-time-badge.pace-fairly-fast {
+    background: #e0f7fa;
+    color: #00838f;
+}
+.question-time-badge.pace-a-bit-slow {
+    background: #fff8e1;
+    color: #f9a825;
+}
+.question-time-badge.pace-slow {
+    background: #fbe9e7;
+    color: #d84315;
+}
+
+.badge {
+    padding: 6px 12px;
+    font-size: 0.9em;
+}
+
+.progress-circle-container {
+    position: relative;
+    width: 200px;
+    height: 200px;
+    margin: 0 auto;
+}
+
+.progress-circle {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: #f8f9fa;
+    overflow: hidden;
+}
+
+.progress-circle::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: conic-gradient(
+        #28a745 calc(var(--percentage) * 1%),
+        #dc3545 calc(var(--percentage) * 1%) 100%
+    );
+}
+
+.progress-circle-inner {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 80%;
+    height: 80%;
+    background: white;
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+
+.progress-circle-value {
+    font-size: 2.5rem;
+    font-weight: bold;
+    color: #333;
+}
+
+.progress-circle-label {
+    font-size: 1rem;
+    color: #666;
+}
+
+.stats {
+    margin-top: 1rem;
+}
+
+.stat-item {
+    text-align: center;
+    padding: 1rem;
+    background: #f8f9fa;
+    border-radius: 8px;
+}
+
+.stat-value {
+    font-size: 2rem;
+    font-weight: bold;
+    color: #333;
+}
+
+.stat-label {
+    color: #666;
+    margin-top: 0.5rem;
+}
+
+.text-danger {
+    color: #dc3545;
+}
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const circles = document.querySelectorAll('.progress-circle');
+    circles.forEach(circle => {
+        const percentage = circle.dataset.percentage;
+        circle.style.setProperty('--percentage', percentage);
+    });
+
+    // 管理员改对/改错后，页面会重新加载。把之前的滚动位置保存并恢复，避免跳回顶部。
+    const savedY = localStorage.getItem('quiz_history_scrollY');
+    if (savedY) {
+        const y = parseInt(savedY, 10);
+        if (!Number.isNaN(y)) window.scrollTo(0, y);
+        localStorage.removeItem('quiz_history_scrollY');
+    }
+
+    document.querySelectorAll('form[action*="mark_answer"]').forEach(function(form) {
+        form.addEventListener('submit', function() {
+            localStorage.setItem('quiz_history_scrollY', String(window.scrollY || 0));
+        });
+    });
+
+    // —— AI 导学 ——
+    const CSRF = '{{ csrf_token() }}';
+    const TEACHER_MSG = '该题需要询问老师答疑';
+    const modalEl = document.getElementById('aiTutorModal');
+    if (!modalEl) return;
+
+    const modal = new bootstrap.Modal(modalEl);
+    const chatEl = document.getElementById('aiTutorChat');
+    const inputEl = document.getElementById('aiTutorInput');
+    const sendBtn = document.getElementById('aiTutorSend');
+    const turnsEl = document.getElementById('aiTutorTurns');
+    const statusEl = document.getElementById('aiTutorStatus');
+    const fallbackEl = document.getElementById('aiTutorFallback');
+    const titleEl = document.getElementById('aiTutorModalLabel');
+
+    let state = {
+        answerId: null,
+        messages: [],
+        turnsUsed: 0,
+        turnsMax: 10,
+        locked: false,
+        busy: false
+    };
+
+    function setTurns(used, max) {
+        state.turnsUsed = used;
+        state.turnsMax = max || 10;
+        turnsEl.textContent = used + '/' + state.turnsMax;
+    }
+
+    function setLocked(locked, reason) {
+        state.locked = locked;
+        inputEl.disabled = locked || state.busy;
+        sendBtn.disabled = locked || state.busy;
+        if (reason) statusEl.textContent = reason;
+    }
+
+    function setBusy(busy) {
+        state.busy = busy;
+        inputEl.disabled = busy || state.locked;
+        sendBtn.disabled = busy || state.locked;
+        statusEl.textContent = busy ? 'AI 思考中…' : (state.locked ? statusEl.textContent : '');
+    }
+
+    function appendBubble(role, text) {
+        const div = document.createElement('div');
+        div.className = 'ai-tutor-bubble ' + role;
+        div.textContent = text;
+        chatEl.appendChild(div);
+        chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    function showTeacherFallback() {
+        fallbackEl.classList.remove('d-none');
+        appendBubble('system', TEACHER_MSG);
+        setLocked(true, '答疑已结束');
+    }
+
+    function resetUi(qnum) {
+        state.messages = [];
+        state.locked = false;
+        state.busy = false;
+        chatEl.innerHTML = '';
+        fallbackEl.classList.add('d-none');
+        inputEl.value = '';
+        titleEl.textContent = '第' + qnum + '题 · AI 答疑';
+        setTurns(0, 10);
+        setLocked(false, '');
+        statusEl.textContent = '';
+    }
+
+    async function apiPost(url, body) {
+        const resp = await fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': CSRF
+            },
+            body: JSON.stringify(body)
+        });
+        let data = null;
+        try {
+            data = await resp.json();
+        } catch (e) {
+            data = null;
+        }
+        if (!resp.ok && (!data || !data.reply)) {
+            throw new Error('http_' + resp.status);
+        }
+        return data || { ok: false, can_teach: false, reply: TEACHER_MSG, done: true };
+    }
+
+    async function startSession(answerId, qnum) {
+        resetUi(qnum);
+        state.answerId = answerId;
+        modal.show();
+        setBusy(true);
+        try {
+            const data = await apiPost('{{ url_for("ai_tutor_start") }}', { user_answer_id: answerId });
+            setTurns(data.turns_used || 0, data.turns_max || 10);
+            if (!data.can_teach) {
+                showTeacherFallback();
+                return;
+            }
+            appendBubble('assistant', data.reply || '');
+            state.messages.push({ role: 'assistant', content: data.reply || '' });
+            if (data.done) setLocked(true, '本课答疑已结束');
+        } catch (e) {
+            showTeacherFallback();
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function sendMessage() {
+        if (state.locked || state.busy || !state.answerId) return;
+        const text = (inputEl.value || '').trim();
+        if (!text) return;
+        if (state.turnsUsed >= state.turnsMax) {
+            setLocked(true, '回合已用完');
+            showTeacherFallback();
+            return;
+        }
+
+        inputEl.value = '';
+        appendBubble('user', text);
+        setBusy(true);
+        try {
+            const data = await apiPost('{{ url_for("ai_tutor_chat") }}', {
+                user_answer_id: state.answerId,
+                messages: state.messages,
+                student_message: text
+            });
+            state.messages.push({ role: 'user', content: text });
+            setTurns(data.turns_used || state.turnsUsed + 1, data.turns_max || state.turnsMax);
+
+            if (!data.can_teach) {
+                showTeacherFallback();
+                return;
+            }
+            appendBubble('assistant', data.reply || '');
+            state.messages.push({ role: 'assistant', content: data.reply || '' });
+
+            if (data.done || state.turnsUsed >= state.turnsMax) {
+                setLocked(true, state.turnsUsed >= state.turnsMax ? '已达 10 回合上限' : '本课答疑已结束');
+            }
+        } catch (e) {
+            showTeacherFallback();
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    document.querySelectorAll('.ai-tutor-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            const id = parseInt(btn.getAttribute('data-answer-id'), 10);
+            const qnum = btn.getAttribute('data-qnum') || '';
+            if (!id) return;
+            startSession(id, qnum);
+        });
+    });
+
+    sendBtn.addEventListener('click', sendMessage);
+    inputEl.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+        }
+    });
+});
+</script>
+{% endblock %}
+
+ 

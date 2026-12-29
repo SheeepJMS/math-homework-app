@@ -100,6 +100,7 @@
     <!-- 可用课程 -->
     <div class="card">
         <h2>可用课程</h2>
+        {% if lessons %}
         <div class="lessons-grid">
             {% for lesson in lessons %}
             <div class="lesson-card active">
@@ -145,72 +146,63 @@
             </div>
             {% endfor %}
         </div>
+        {% else %}
+        <p class="v1-empty">当前没有待完成的课程</p>
+        {% endif %}
     </div>
 
     <!-- 历史课程 -->
-    <div class="card mb-4">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <h5 class="mb-0">历史课程</h5>
+    <div class="card mb-4 v1-history-card">
+        <div class="v1-history-head">
+            <h2>历史课程</h2>
             <a href="{{ url_for('wrong_questions') }}" class="btn btn-danger btn-sm">
                 <i class="fas fa-book"></i> 错题本
             </a>
         </div>
-        <div class="card-body">
-            {% if history_data %}
-            <div class="table-responsive">
-                <table class="table table-hover">
-                    <thead>
-                        <tr>
-                            <th>课程名称</th>
-                            <th>完成时间</th>
-                            <th>正确率</th>
-                            <th>操作</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for lesson, quiz in history_data %}
-                        <tr>
-                            <td>{{ lesson.title }}</td>
-                            <td>{{ quiz.completed_at.strftime('%Y-%m-%d %H:%M') }}</td>
-                            <td>{{ quiz.correct_rate|round(1) }}%</td>
-                            <td>
-                                <div class="btn-group history-actions" role="group">
-                                    {% if lesson.courseware_files %}
-                                    <a href="{{ url_for('download_courseware', courseware_id=lesson.courseware_files[0].id) }}"
-                                       class="btn btn-success btn-sm me-2"
-                                       title="下载课件">
-                                        <i class="fas fa-download"></i> 下载课件
-                                    </a>
-                                    {% endif %}
-                                    {% if lesson.video_url %}
-                                    <a href="{{ url_for('lesson_replay', lesson_id=lesson.id) }}" target="_blank" rel="noopener noreferrer" class="btn btn-info btn-sm">
-                                        <i class="fas fa-video"></i> 查看回放
-                                    </a>
-                                    {% else %}
-                                    <button class="btn btn-secondary btn-sm" disabled>
-                                        <i class="fas fa-video"></i> 暂无回放
-                                    </button>
-                                    {% endif %}
-                                    
-                                    <a href="{{ url_for('view_history', lesson_id=lesson.id) }}{% if is_admin_view %}?user_id={{ current_user.id }}{% endif %}" class="btn btn-warning btn-sm ms-2">
-                                        <i class="fas fa-history"></i> 查看历史
-                                    </a>
-                                    {% if lesson.kp_notes_image_url %}
-                                    <a href="{{ url_for('student_lesson_kp_notes', lesson_id=lesson.id) }}" class="btn btn-success btn-sm ms-2" target="_blank" rel="noopener noreferrer">
-                                        <i class="fas fa-lightbulb"></i> 知识点
-                                    </a>
-                                    {% endif %}
-                                </div>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+        {% if history_data %}
+        <div class="v1-history-list">
+            {% for lesson, quiz in history_data %}
+            {% set rate = quiz.correct_rate|round(1) %}
+            <div class="v1-history-row">
+                <div>
+                    <div class="v1-history-title">{{ lesson.title }}</div>
+                    <div class="v1-history-meta">{{ quiz.completed_at.strftime('%Y-%m-%d %H:%M') }}</div>
+                </div>
+                <div class="v1-history-score {% if rate >= 80 %}is-high{% elif rate >= 60 %}is-mid{% else %}is-low{% endif %}">
+                    {{ rate }}%
+                </div>
+                <div class="v1-history-actions">
+                    {% if lesson.courseware_files %}
+                    <a href="{{ url_for('download_courseware', courseware_id=lesson.courseware_files[0].id) }}"
+                       class="btn btn-success btn-sm"
+                       title="下载课件">
+                        <i class="fas fa-download"></i> 下载课件
+                    </a>
+                    {% endif %}
+                    {% if lesson.video_url %}
+                    <a href="{{ url_for('lesson_replay', lesson_id=lesson.id) }}" target="_blank" rel="noopener noreferrer" class="btn btn-info btn-sm">
+                        <i class="fas fa-video"></i> 查看回放
+                    </a>
+                    {% else %}
+                    <button class="btn btn-secondary btn-sm" disabled>
+                        <i class="fas fa-video"></i> 暂无回放
+                    </button>
+                    {% endif %}
+                    <a href="{{ url_for('view_history', lesson_id=lesson.id) }}{% if is_admin_view %}?user_id={{ current_user.id }}{% endif %}" class="btn btn-warning btn-sm">
+                        <i class="fas fa-history"></i> 查看历史
+                    </a>
+                    {% if lesson.kp_notes_image_url %}
+                    <a href="{{ url_for('student_lesson_kp_notes', lesson_id=lesson.id) }}" class="btn btn-success btn-sm" target="_blank" rel="noopener noreferrer">
+                        <i class="fas fa-lightbulb"></i> 知识点
+                    </a>
+                    {% endif %}
+                </div>
             </div>
-            {% else %}
-            <p class="text-muted mb-0">暂无历史课程</p>
-            {% endif %}
+            {% endfor %}
         </div>
+        {% else %}
+        <p class="v1-empty" style="padding: 0 24px 24px;">暂无历史课程</p>
+        {% endif %}
     </div>
 </div>
 
@@ -721,6 +713,28 @@
         const classAvgs = paged.map(item => Math.round(item.class_avg));
         const dates = paged.map(item => item.date);
 
+        function wrapLessonTitle(label) {
+            const text = String(label || '');
+            if (text.length <= 16) return text;
+            const parts = text.split(/\s+/);
+            if (parts.length === 1) {
+                return [text.slice(0, 12), text.slice(12)];
+            }
+            const lines = [];
+            let current = '';
+            parts.forEach(function(part) {
+                const next = current ? current + ' ' + part : part;
+                if (next.length > 16 && current) {
+                    lines.push(current);
+                    current = part;
+                } else {
+                    current = next;
+                }
+            });
+            if (current) lines.push(current);
+            return lines.slice(0, 3);
+        }
+
         const ctx = document.getElementById('trendChart').getContext('2d');
         if(window.trendChartInstance) window.trendChartInstance.destroy();
         window.trendChartInstance = new Chart(ctx, {
@@ -731,16 +745,23 @@
                     {
                         label: '你的正确率',
                         data: correctRates,
-                        borderColor: 'rgb(75, 192, 192)',
-                        tension: 0.1,
+                        borderColor: '#243447',
+                        backgroundColor: 'rgba(36, 52, 71, 0.08)',
+                        pointBackgroundColor: '#243447',
+                        pointRadius: 3,
+                        borderWidth: 2,
+                        tension: 0.25,
                         fill: false
                     },
                     {
                         label: '班级平均',
                         data: classAvgs,
-                        borderColor: 'rgba(255, 99, 132, 0.8)',
+                        borderColor: '#b0893e',
+                        pointBackgroundColor: '#b0893e',
+                        pointRadius: 3,
                         borderDash: [5, 5],
-                        tension: 0.1,
+                        borderWidth: 2,
+                        tension: 0.25,
                         fill: false
                     }
                 ]
@@ -751,31 +772,47 @@
                 plugins: {
                     tooltip: {
                         callbacks: {
+                            title: function(items) {
+                                const index = items[0].dataIndex;
+                                return lessonTitles[index] + ' · ' + dates[index];
+                            },
                             label: function(context) {
                                 const datasetLabel = context.dataset.label;
                                 const value = Math.round(context.parsed.y);
-                                const date = dates[context.dataIndex];
-                                return `${datasetLabel}: ${value}% (${date})`;
+                                return `${datasetLabel}: ${value}%`;
                             }
                         }
                     },
                     legend: {
                         display: true,
-                        position: 'top'
+                        position: 'top',
+                        labels: {
+                            color: '#5d6876',
+                            boxWidth: 12,
+                            font: { family: 'Noto Sans SC', size: 12 }
+                        }
                     }
                 },
                 scales: {
                     x: {
+                        grid: { display: false },
                         ticks: {
-                            maxRotation: 45,
-                            minRotation: 45,
-                            autoSkip: false
+                            maxRotation: 0,
+                            minRotation: 0,
+                            autoSkip: false,
+                            color: '#5d6876',
+                            font: { family: 'Noto Sans SC', size: 11 },
+                            callback: function(value) {
+                                return wrapLessonTitle(this.getLabelForValue(value));
+                            }
                         }
                     },
                     y: {
                         beginAtZero: true,
                         max: 100,
+                        grid: { color: 'rgba(28, 36, 48, 0.06)' },
                         ticks: {
+                            color: '#5d6876',
                             callback: function(value) {
                                 return Math.round(value) + '%';
                             }

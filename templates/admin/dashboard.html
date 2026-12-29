@@ -12,10 +12,11 @@
                         <div class="col-md-6">
                             <label for="studentPageTheme" class="form-label mb-1">学生端页面版本</label>
                             <select class="form-select" id="studentPageTheme" name="student_page_theme">
-                                <option value="original" {% if student_page_theme != 'v1' %}selected{% endif %}>原版</option>
-                                <option value="v1" {% if student_page_theme == 'v1' %}selected{% endif %}>设计版1</option>
+                                <option value="original" {% if student_page_theme not in ['v1', 'color'] %}selected{% endif %}>原版</option>
+                                <option value="v1" {% if student_page_theme == 'v1' %}selected{% endif %}>冷酷风格</option>
+                                <option value="color" {% if student_page_theme == 'color' %}selected{% endif %}>色彩风格</option>
                             </select>
-                            <div class="form-text">默认原版。切换后学生刷新页面即可生效，不影响答题数据和功能。</div>
+                            <div class="form-text">默认原版。冷酷风格偏素雅，色彩风格偏明快。切换后学生刷新即可看到，不影响答题数据和功能。</div>
                         </div>
                         <div class="col-md-3">
                             <button type="submit" class="btn btn-primary">保存版本</button>

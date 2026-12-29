@@ -8,7 +8,9 @@
     {% with messages = get_flashed_messages() %}
         {% if messages %}
             {% for message in messages %}
+                {% if message not in ['登录成功！', '已退出登录', '注册成功！请登录'] %}
                 <div class="error-message">{{ message }}</div>
+                {% endif %}
             {% endfor %}
         {% endif %}
     {% endwith %}

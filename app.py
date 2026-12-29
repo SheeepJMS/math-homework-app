@@ -395,6 +395,7 @@ class AppSetting(db.Model):
 STUDENT_THEME_KEY = 'student_page_theme'
 STUDENT_THEME_ORIGINAL = 'original'
 STUDENT_THEME_V1 = 'v1'
+STUDENT_THEME_COLOR = 'color'
 _app_setting_ready = False
 
 
@@ -419,15 +420,27 @@ def get_student_page_theme():
         row = AppSetting.query.get(STUDENT_THEME_KEY)
         if row and row.value == STUDENT_THEME_V1:
             return STUDENT_THEME_V1
+        if row and row.value == STUDENT_THEME_COLOR:
+            return STUDENT_THEME_COLOR
     except Exception:
         db.session.rollback()
     return STUDENT_THEME_ORIGINAL
 
 
 def student_template(name):
-    if get_student_page_theme() == STUDENT_THEME_V1:
+    theme = get_student_page_theme()
+    if theme == STUDENT_THEME_V1:
         return f'student_v1/{name}'
+    if theme == STUDENT_THEME_COLOR:
+        return f'student_color/{name}'
     return f'student/{name}'
+
+
+def get_dashboard_section():
+    section = (request.args.get('section') or 'home').strip()
+    if section not in ('home', 'current', 'history', 'profile'):
+        return 'home'
+    return section
 
 
 @app.context_processor
@@ -1297,7 +1310,7 @@ def admin_dashboard():
 @admin_required
 def admin_set_student_theme():
     theme = (request.form.get('student_page_theme') or '').strip()
-    if theme not in (STUDENT_THEME_ORIGINAL, STUDENT_THEME_V1):
+    if theme not in (STUDENT_THEME_ORIGINAL, STUDENT_THEME_V1, STUDENT_THEME_COLOR):
         flash('无效的学生端页面版本', 'error')
         return redirect(url_for('admin_dashboard'))
     _ensure_app_setting_table()
@@ -1706,7 +1719,8 @@ def student_dashboard():
                          trend_data=json.dumps(trend_data),
                          lessons=available_lessons,
                          in_progress_lesson_ids=in_progress_lesson_ids,
-                         recent_30d=_recent_30d_completion_stats(current_user.id))
+                         recent_30d=_recent_30d_completion_stats(current_user.id),
+                         dashboard_section=get_dashboard_section())
 
 @app.route('/admin/lesson/<int:lesson_id>/kp_notes', methods=['POST'])
 @admin_required
@@ -3661,6 +3675,7 @@ def student_dashboard_admin(user_id):
                          lessons=available_lessons,
                          in_progress_lesson_ids=in_progress_lesson_ids,
                          recent_30d=_recent_30d_completion_stats(student.id),
+                         dashboard_section=get_dashboard_section(),
                          is_admin_view=True)  # 标记这是管理员视图
 
 @app.route('/student/wrong_questions')
