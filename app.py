@@ -399,6 +399,9 @@ STUDENT_THEME_COLOR = 'color'
 LOGIN_THEME_KEY = 'login_page_theme'
 LOGIN_THEME_ORIGINAL = 'original'
 LOGIN_THEME_V1 = 'v1'
+ADMIN_THEME_KEY = 'admin_page_theme'
+ADMIN_THEME_ORIGINAL = 'original'
+ADMIN_THEME_V1 = 'v1'
 _app_setting_ready = False
 
 
@@ -444,6 +447,28 @@ def get_login_page_theme():
     return LOGIN_THEME_ORIGINAL
 
 
+def get_admin_page_theme():
+    """后台页面版本：original（默认，原版）/ v1（设计版1）。没有设置记录时一律按原版。"""
+    _ensure_app_setting_table()
+    try:
+        row = AppSetting.query.get(ADMIN_THEME_KEY)
+        if row and row.value == ADMIN_THEME_V1:
+            return ADMIN_THEME_V1
+    except Exception:
+        db.session.rollback()
+    return ADMIN_THEME_ORIGINAL
+
+
+def _admin_theme_for_request():
+    """只有 /admin 下的页面才需要后台版本；其它页面不多查一次库。"""
+    try:
+        if request.path.startswith('/admin'):
+            return get_admin_page_theme()
+    except RuntimeError:
+        pass
+    return ADMIN_THEME_ORIGINAL
+
+
 def student_template(name):
     theme = get_student_page_theme()
     if theme == STUDENT_THEME_V1:
@@ -465,6 +490,7 @@ def inject_student_page_theme():
     return {
         'student_page_theme': get_student_page_theme(),
         'login_page_theme': get_login_page_theme(),
+        'admin_page_theme': _admin_theme_for_request(),
     }
 
 # 用户答题记录模型
@@ -1372,6 +1398,38 @@ def admin_set_login_theme():
     db.session.commit()
     flash('登录注册页版本已更新，刷新登录或注册页即可看到', 'success')
     return redirect(url_for('admin_lessons'))
+
+
+def _admin_theme_redirect_target():
+    """切换版本后回到刚才所在的后台页面；next 不合法时回课程管理。"""
+    target = (request.form.get('next') or '').strip()
+    if (target.startswith('/admin/') and not target.startswith('//') and '\\' not in target
+            and not target.startswith('/admin/settings/')):
+        try:
+            app.url_map.bind('localhost').match(target.split('?')[0], method='GET')
+            return target
+        except Exception:
+            pass
+    return url_for('admin_lessons')
+
+
+@app.route('/admin/settings/admin-theme', methods=['POST'])
+@admin_required
+def admin_set_admin_theme():
+    theme = (request.form.get('admin_page_theme') or '').strip()
+    if theme not in (ADMIN_THEME_ORIGINAL, ADMIN_THEME_V1):
+        flash('无效的后台页面版本', 'error')
+        return redirect(url_for('admin_lessons'))
+    _ensure_app_setting_table()
+    row = AppSetting.query.get(ADMIN_THEME_KEY)
+    if row is None:
+        row = AppSetting(key=ADMIN_THEME_KEY, value=theme)
+        db.session.add(row)
+    else:
+        row.value = theme
+    db.session.commit()
+    flash('后台页面版本已更新', 'success')
+    return redirect(_admin_theme_redirect_target())
 
 @app.route('/admin/users')
 @app.route('/admin/users/<int:class_id>')

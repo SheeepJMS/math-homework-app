@@ -1,9 +1,93 @@
 {% extends "admin/base.html" %}
 
 {% block admin_content %}
+{% if admin_page_theme == 'v1' %}
+{# ===== 设计版1：概览 ===== 数据全部来自上面视图已有的变量，不新增查询 #}
+{% set _n = recent_activities|length %}
+{% set _avg = ((recent_activities|sum(attribute='correct_rate')) / _n)|round(1) if _n else 0 %}
+{% set _good = recent_activities|selectattr('correct_rate', 'ge', 80)|list|length %}
+{% set _low = recent_activities|selectattr('correct_rate', 'lt', 60)|list|length %}
+{% set _good_pct = (_good * 100 / _n)|round(0)|int if _n else 0 %}
+{% set _low_pct = (_low * 100 / _n)|round(0)|int if _n else 0 %}
+{% set _dn = 'James Zeng' if current_user.username == 'admin' else current_user.username %}
+<div class="av-dash">
+    <div class="av-dash-main">
+        <section class="av-hero">
+            <div class="av-hero-text">
+                <h2>Hello, <strong>{{ _dn }}</strong></h2>
+                <p>欢迎回来，这是今天的教学概览</p>
+                <div class="av-hero-chip">
+                    <i><svg class="av-ico"><use href="#av-i-book"/></svg></i>
+                    <div>
+                        <small>最近一次提交</small>
+                        <b>{% if recent_activities %}{{ recent_activities[0].completed_at.strftime('%m-%d %H:%M') }}{% else %}暂无提交{% endif %}</b>
+                    </div>
+                </div>
+            </div>
+            <svg class="av-hero-art" viewBox="0 0 420 190" aria-hidden="true">
+                <circle cx="330" cy="60" r="86" fill="#fff" opacity=".12"/>
+                <circle cx="395" cy="170" r="70" fill="#2ED3C6" opacity=".35"/>
+                <g fill="#fff" font-weight="800" font-family="Georgia,serif">
+                    <text x="250" y="70" font-size="46" opacity=".9">π</text>
+                    <text x="318" y="128" font-size="38" opacity=".7">∑</text>
+                    <text x="205" y="150" font-size="28" opacity=".55">x²</text>
+                    <text x="360" y="58" font-size="30" opacity=".8">√</text>
+                </g>
+                <path d="M232 28l5 11 11 5-11 5-5 11-5-11-11-5 11-5z" fill="#FFD66B"/>
+                <path d="M392 108l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#fff"/>
+            </svg>
+        </section>
+
+        <div class="av-statgrid">
+            <div class="av-stat">
+                <div class="av-stat-ic" style="--g1:#7C5CFF;--g2:#A58CFF"><svg class="av-ico"><use href="#av-i-user"/></svg></div>
+                <div><b data-count="{{ total_students }}">{{ total_students }}</b><span>总学生数</span></div>
+            </div>
+            <div class="av-stat">
+                <div class="av-stat-ic" style="--g1:#F06EA9;--g2:#FF9BC4"><svg class="av-ico"><use href="#av-i-book"/></svg></div>
+                <div><b data-count="{{ total_lessons }}">{{ total_lessons }}</b><span>总课程数</span></div>
+            </div>
+            <div class="av-stat">
+                <div class="av-stat-ic" style="--g1:#19BFB2;--g2:#2ED3C6"><svg class="av-ico"><use href="#av-i-class"/></svg></div>
+                <div><b data-count="{{ total_classes }}">{{ total_classes }}</b><span>总班级数</span></div>
+            </div>
+        </div>
+
+        <section class="av-linecard">
+            <h3>提交正确率走势</h3>
+            <p class="av-sub">本页最近 {{ [_n, 30]|min }} 次提交（从旧到新） · 悬停查看学生与课程</p>
+            {% set _pts = [] %}
+            {% for a in recent_activities[:30]|reverse %}
+            {% set _ = _pts.append({'t': a.completed_at.strftime('%m-%d %H:%M'), 'v': a.correct_rate, 'n': a.student_name, 'l': a.lesson_title}) %}
+            {% endfor %}
+            <div class="av-linechart" id="avLineChart"></div>
+            <script type="application/json" id="avDashPoints">{{ _pts|tojson }}</script>
+        </section>
+    </div>
+
+    <aside class="av-dash-side">
+        <h3 class="av-side-title">提交质量</h3>
+        <div class="av-ringcard">
+            <div class="av-ring" style="--p: {{ _avg }}"><b>{{ _avg|round(0)|int }}%</b></div>
+            <div><h4>平均正确率</h4><p>本页 {{ _n }} 次提交</p>
+                <span class="av-tag {% if _avg >= 60 or not _n %}is-good{% else %}is-bad{% endif %}">{% if not _n %}暂无数据{% elif _avg >= 80 %}表现优秀{% elif _avg >= 60 %}表现良好{% else %}需要关注{% endif %}</span></div>
+        </div>
+        <div class="av-ringcard">
+            <div class="av-ring" style="--p: {{ _good_pct }}"><b>{{ _good_pct }}%</b></div>
+            <div><h4>优秀占比</h4><p>正确率 ≥ 80%</p><span class="av-tag is-good">{{ _good }} 次</span></div>
+        </div>
+        <div class="av-ringcard">
+            <div class="av-ring is-warn" style="--p: {{ _low_pct }}"><b>{{ _low_pct }}%</b></div>
+            <div><h4>需关注占比</h4><p>正确率 &lt; 60%</p><span class="av-tag is-bad">{{ _low }} 次</span></div>
+        </div>
+    </aside>
+</div>
+{% endif %}
+
 <div class="container">
     <div class="row">
         <div class="col-12">
+            {% if admin_page_theme != 'v1' %}
             <div class="card mb-4">
                 <div class="card-body">
                     <h2 class="card-title">管理员仪表盘</h2>
@@ -44,6 +128,7 @@
                     </div>
                 </div>
             </div>
+            {% endif %}
 
             <!-- 最近活动 -->
             <div class="card">

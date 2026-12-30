@@ -24,6 +24,15 @@
                             <button type="submit" name="login_page_theme" value="v1" class="{% if login_page_theme == 'v1' %}is-active{% endif %}">设计版1</button>
                         </div>
                     </form>
+                    <form action="{{ url_for('admin_set_admin_theme') }}" method="post" class="theme-switch" id="adminThemeSwitch" title="切换后刷新生效，随时可切回原版，默认原版">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="next" value="{{ request.path }}">
+                        <span class="theme-switch-label">后台页面版本</span>
+                        <div class="theme-switch-pills" role="group" aria-label="后台页面版本">
+                            <button type="submit" name="admin_page_theme" value="original" class="{% if admin_page_theme != 'v1' %}is-active{% endif %}">原版</button>
+                            <button type="submit" name="admin_page_theme" value="v1" class="{% if admin_page_theme == 'v1' %}is-active{% endif %}">设计版1</button>
+                        </div>
+                    </form>
                     <div class="d-flex gap-2">
                         <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#activeLessonsModal">
                             <i class="fas fa-list-check"></i> 已激活课件

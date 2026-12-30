@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+{#
+  后台「设计版1」外壳。只有在「后台页面版本」设置为 设计版1 时，admin/base.html 才会继承这个文件；
+  默认（原版）完全不会用到它。页面内容（admin_content / content 块）原样放在 <main> 里。
+#}
+{% set _ep = request.endpoint or '' %}
+{% set _pages = {
+    'admin_dashboard': ('dash', '概览'),
+    'admin_lessons': ('lessons', '课程管理'),
+    'manage_questions': ('lessons', '题目管理'),
+    'upload_exam': ('lessons', '上传试卷'),
+    'manage_exam': ('lessons', '试卷与答案'),
+    'question_stats': ('lessons', '题目统计'),
+    'lesson_students': ('lessons', '学生完成情况'),
+    'admin_lesson_question_detail': ('lessons', '题目详情'),
+    'view_lesson_courseware': ('lessons', '课件'),
+    'admin_classes': ('classes', '班级管理'),
+    'admin_users': ('users', '用户管理'),
+    'badge_rules': ('badges', '徽章规则'),
+    'diagnostic_admin.exams': ('diag', '诊断试卷管理'),
+    'diagnostic_admin.exam_detail': ('diag', '试卷详情'),
+    'diagnostic_admin.competitions': ('diag', '竞赛与分值设置'),
+    'diagnostic_admin.csv_format': ('diag', 'CSV 格式说明'),
+    'diagnostic_admin.import_csv_enhanced': ('diag', '导入 CSV'),
+    'diagnostic_admin.import_csv': ('diag', '导入'),
+    'diagnostic_admin.question_config': ('diag', '题目配置'),
+    'diagnostic_admin.diag_users': ('diagusers', '测评用户管理'),
+    'diagnostic_admin.diag_user_detail': ('diagusers', '测评用户详情'),
+    'diagnostic_admin.diag_guest_detail': ('diagusers', '访客详情')
+} %}
+{% set _cur = _pages.get(_ep, ('', '后台管理')) %}
+{% set _sec = _cur[0] %}
+{# 只改显示：账号名为 admin 时显示为 James Zeng，数据库里的用户名不变；其它管理员显示自己的用户名 #}
+{% set _dn = 'James Zeng' if current_user.username == 'admin' else current_user.username %}
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}在线题库系统{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
+    <link href="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.1.3/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.bootcdn.net/ajax/libs/font-awesome/5.15.4/css/all.min.css" rel="stylesheet">
+    {% block extra_css %}{% endblock %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='admin-theme-v1.css') }}?v=1">
+</head>
+<body class="admin-v1" data-av-section="{{ _sec }}" data-av-page="{{ _ep }}">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+        <symbol id="av-i-home" viewBox="0 0 24 24"><path d="M3 11.2 12 3l9 8.2V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+        <symbol id="av-i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 20a2 2 0 0 0 2 2h13v-4"/><path d="M9 8h6"/></symbol>
+        <symbol id="av-i-class" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17.2" cy="9" r="2.4"/><path d="M17 14c2.5 0 4.5 2 4.5 4.5"/></symbol>
+        <symbol id="av-i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></symbol>
+        <symbol id="av-i-badge" viewBox="0 0 24 24"><circle cx="12" cy="9" r="5.2"/><path d="m8.6 13.6-1.5 7.4 4.9-2.9 4.9 2.9-1.5-7.4"/></symbol>
+        <symbol id="av-i-diag" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4V3h6v1"/><path d="m9 13.2 2.2 2.2L15.4 11"/></symbol>
+        <symbol id="av-i-usercheck" viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M2.5 21c0-4 3.4-7 7.5-7 1.3 0 2.5.3 3.6.8"/><path d="m16 18 2 2 4-4"/></symbol>
+        <symbol id="av-i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
+        <symbol id="av-i-out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+        <symbol id="av-i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></symbol>
+        <symbol id="av-i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+        <symbol id="av-i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+        <symbol id="av-i-collapse" viewBox="0 0 24 24"><path d="m14 7-5 5 5 5"/></symbol>
+        <symbol id="av-i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    </defs>
+</svg>
+
+<div class="av-app" id="avApp">
+    <aside class="av-sidebar" id="avSidebar" aria-label="后台导航">
+        <a class="av-brand" href="{{ url_for('admin_dashboard') }}" title="题库管理系统">
+            <span class="av-logo" aria-hidden="true">π</span>
+            <span class="av-brand-text"><strong>题库管理</strong><small>Teacher Console</small></span>
+        </a>
+
+        <nav class="av-nav">
+            <a class="av-nav-item {% if _sec == 'dash' %}is-active{% endif %}" href="{{ url_for('admin_dashboard') }}" title="概览">
+                <svg class="av-ico"><use href="#av-i-home"/></svg><span>概览</span>
+            </a>
+            <a class="av-nav-item {% if _sec == 'lessons' %}is-active{% endif %}" href="{{ url_for('admin_lessons') }}" title="课程管理">
+                <svg class="av-ico"><use href="#av-i-book"/></svg><span>课程管理</span>
+            </a>
+            <a class="av-nav-item {% if _sec == 'classes' %}is-active{% endif %}" href="{{ url_for('admin_classes') }}" title="班级管理">
+                <svg class="av-ico"><use href="#av-i-class"/></svg><span>班级管理</span>
+            </a>
+            <a class="av-nav-item {% if _sec == 'users' %}is-active{% endif %}" href="{{ url_for('admin_users') }}" title="用户管理">
+                <svg class="av-ico"><use href="#av-i-user"/></svg><span>用户管理</span>
+            </a>
+            <a class="av-nav-item {% if _sec == 'badges' %}is-active{% endif %}" href="{{ url_for('badge_rules') }}" title="徽章规则">
+                <svg class="av-ico"><use href="#av-i-badge"/></svg><span>徽章规则</span>
+            </a>
+            <div class="av-nav-label">诊断测评</div>
+            <a class="av-nav-item {% if _sec == 'diag' %}is-active{% endif %}" href="{{ url_for('diagnostic_admin.exams') }}" title="诊断管理">
+                <svg class="av-ico"><use href="#av-i-diag"/></svg><span>诊断管理</span>
+            </a>
+            <a class="av-nav-item {% if _sec == 'diagusers' %}is-active{% endif %}" href="{{ url_for('diagnostic_admin.diag_users') }}" title="测评用户管理">
+                <svg class="av-ico"><use href="#av-i-usercheck"/></svg><span>测评用户管理</span>
+            </a>
+        </nav>
+
+        <div class="av-side-foot">
+            <button type="button" class="av-nav-item av-nav-btn" id="avSettingsBtn" aria-haspopup="true" aria-expanded="false" aria-controls="avSettingsPop" title="设置">
+                <svg class="av-ico"><use href="#av-i-gear"/></svg><span>设置</span>
+            </button>
+            <a class="av-nav-item" href="{{ url_for('logout') }}" title="退出登录">
+                <svg class="av-ico"><use href="#av-i-out"/></svg><span>退出登录</span>
+            </a>
+            <button type="button" class="av-collapse" id="avCollapseBtn" title="收起/展开侧栏" aria-label="收起或展开侧栏">
+                <svg class="av-ico"><use href="#av-i-collapse"/></svg>
+            </button>
+        </div>
+
+        <div class="av-pop" id="avSettingsPop" role="dialog" aria-label="后台设置" hidden>
+            <h6>后台页面版本</h6>
+            <p>切换后立即刷新生效，随时可以切回原版，不影响任何数据。</p>
+            <form action="{{ url_for('admin_set_admin_theme') }}" method="post" class="av-seg">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                {% if request.method == 'GET' %}<input type="hidden" name="next" value="{{ request.path }}">{% endif %}
+                <button type="submit" name="admin_page_theme" value="original">原版</button>
+                <button type="submit" name="admin_page_theme" value="v1" class="is-active">设计版1</button>
+            </form>
+            <a class="av-pop-link" href="{{ url_for('admin_lessons') }}">学生端 / 登录页外观设置 →</a>
+        </div>
+    </aside>
+    <div class="av-scrim" id="avScrim"></div>
+
+    <div class="av-body">
+        <header class="av-topbar">
+            <button type="button" class="av-iconbtn av-burger" id="avBurger" aria-label="打开导航" aria-controls="avSidebar">
+                <svg class="av-ico"><use href="#av-i-menu"/></svg>
+            </button>
+            <div class="av-title">
+                <h1>{{ _cur[1] }}</h1>
+            </div>
+            <label class="av-search" for="avGlobalSearch">
+                <svg class="av-ico"><use href="#av-i-search"/></svg>
+                <input type="search" id="avGlobalSearch" placeholder="搜索当前页面…" autocomplete="off">
+            </label>
+            <div class="av-user" id="avUser">
+                <button type="button" class="av-user-btn" id="avUserBtn" aria-haspopup="true" aria-expanded="false">
+                    <span class="av-avatar">{{ ((_dn or 'A')[:1])|upper }}</span>
+                    <span class="av-user-meta"><strong>{{ _dn }}</strong><small>管理员</small></span>
+                    <svg class="av-ico av-chev"><use href="#av-i-chev"/></svg>
+                </button>
+                <div class="av-menu" id="avUserMenu" hidden>
+                    <div class="av-menu-head">
+                        <span class="av-avatar av-avatar-lg">{{ ((_dn or 'A')[:1])|upper }}</span>
+                        <div><strong>{{ _dn }}</strong><small>管理员账号</small></div>
+                    </div>
+                    <div class="av-menu-sec">后台页面版本</div>
+                    <form action="{{ url_for('admin_set_admin_theme') }}" method="post" class="av-seg">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        {% if request.method == 'GET' %}<input type="hidden" name="next" value="{{ request.path }}">{% endif %}
+                        <button type="submit" name="admin_page_theme" value="original">原版</button>
+                        <button type="submit" name="admin_page_theme" value="v1" class="is-active">设计版1</button>
+                    </form>
+                    <a class="av-menu-item" href="{{ url_for('logout') }}"><svg class="av-ico"><use href="#av-i-out"/></svg>退出登录</a>
+                </div>
+            </div>
+        </header>
+
+        <main class="av-main" id="avMain">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+            <div class="av-flashes" id="adminFlashMessages">
+                {% for category, message in messages %}
+                <div class="alert alert-{{ 'danger' if category == 'error' else category or 'info' }} alert-dismissible fade show" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</div>
+
+<script src="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.1.3/js/bootstrap.bundle.min.js"></script>
+{% block extra_js %}{% endblock %}
+<script src="{{ url_for('static', filename='admin-theme-v1.js') }}?v=1"></script>
+</body>
+</html>
