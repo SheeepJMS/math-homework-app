@@ -496,23 +496,27 @@ body.admin-v1 .theme-switch-pills button { border: 0; background: transparent; c
 body.admin-v1 .theme-switch-pills button:hover { color: var(--av-p-d); }
 body.admin-v1 .theme-switch-pills button.is-active { background: linear-gradient(135deg, var(--av-p), #9A7BFF); color: #fff; box-shadow: 0 6px 14px rgba(124, 92, 255, .28); }
 
-body.admin-v1 .col-actions, body.admin-v1 .td-actions { min-width: 400px !important; }
+body.admin-v1 .col-actions, body.admin-v1 .td-actions { min-width: 0 !important; width: 1%; white-space: nowrap; }
 /* 描述并入课程名下方（脚本搬运），原「描述」列隐藏但仍在 DOM 里 */
-body.admin-v1[data-av-page="admin_lessons"] .table > tbody > tr > td:nth-child(1) { min-width: 170px; font-weight: 800; color: var(--av-tx); }
-body.admin-v1 .av-subtext { display: block; margin-top: 2px; font-weight: 500; font-size: .8rem; color: var(--av-mu); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.admin-v1[data-av-page="admin_lessons"] .table > tbody > tr > td:nth-child(1) { min-width: 128px; font-weight: 800; color: var(--av-tx); }
+body.admin-v1 .av-subtext { display: block; margin-top: 2px; font-weight: 500; font-size: .8rem; color: var(--av-mu); max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body.admin-v1 .av-col-hidden { display: none !important; }
-body.admin-v1[data-av-page="admin_lessons"] .table > tbody > tr > td:nth-child(5) { white-space: nowrap; color: var(--av-mu); font-size: .82rem; }
+body.admin-v1[data-av-page="admin_lessons"] .table > tbody > tr > td:nth-child(5) { white-space: nowrap; color: var(--av-mu); font-size: .8rem; line-height: 1.35; }
+body.admin-v1[data-av-page="admin_lessons"] .table > thead > tr > th, body.admin-v1[data-av-page="admin_lessons"] .table > tbody > tr > td { padding-left: 10px; padding-right: 10px; }
 body.admin-v1 .td-classes .badge { margin: .12rem .12rem 0 0; }
 body.admin-v1 .lesson-actions { flex-direction: row !important; align-items: stretch; gap: 12px !important; }
 body.admin-v1 .av-act-rows { display: flex; flex-direction: column; gap: 7px; flex: 1; min-width: 0; }
-body.admin-v1 .lesson-actions-row { flex-wrap: wrap !important; gap: 7px !important; }
-body.admin-v1 .lesson-actions .btn-group { flex-wrap: wrap !important; gap: 7px; }
-body.admin-v1 .lesson-actions .btn-group .btn { padding: .34rem .75rem !important; font-size: .78rem !important; border-radius: 12px !important; }
+/* 操作按钮固定两行：第1行 管理题目/学生/知识点笔记/回放，第2行 课件/编辑/删除；不换行，窄屏时表格横向滚动 */
+body.admin-v1 .lesson-actions-row { flex-wrap: nowrap !important; gap: 6px !important; }
+body.admin-v1 .lesson-actions .btn-group { flex-wrap: nowrap !important; gap: 6px; }
+body.admin-v1 .lesson-actions .btn { white-space: nowrap; }
+body.admin-v1 .lesson-actions .btn-group .btn { padding: .3rem .6rem !important; font-size: .76rem !important; border-radius: 11px !important; }
+body.admin-v1 .lesson-actions .btn .badge { font-size: .64rem; padding: .18em .45em; margin-left: .3rem !important; }
 body.admin-v1 .lesson-actions .btn-group .fas { font-size: .78rem !important; }
 /* 激活/停用：放大放到最右侧，占两行 */
 body.admin-v1 .av-act-toggle { display: flex; flex: none; }
 body.admin-v1 .av-act-toggle .btn.btn-sm {
-    flex-direction: column; gap: 6px; min-width: 80px; height: 100%; padding: 12px 18px !important;
+    flex-direction: column; gap: 6px; min-width: 74px; height: 100%; padding: 12px 14px !important;
     font-size: 1rem !important; border-radius: 18px !important; font-weight: 800;
 }
 body.admin-v1 .av-act-toggle .btn.btn-sm i { font-size: 1.35rem !important; }
@@ -647,7 +651,7 @@ body.admin-v1 .search-item:hover { background: var(--av-p-soft) !important; }
     body.admin-v1 .q-stats, body.admin-v1 .q-rosters { grid-template-columns: 1fr !important; }
     body.admin-v1 .theme-switch { width: 100%; justify-content: space-between; }
     body.admin-v1 .lesson-page-tools > .d-flex { margin-left: 0; width: 100%; }
-    body.admin-v1 .col-actions, body.admin-v1 .td-actions { min-width: 440px !important; }
+    body.admin-v1 .col-actions, body.admin-v1 .td-actions { min-width: 0 !important; }
     body.admin-v1 .modal-body, body.admin-v1 .modal-header, body.admin-v1 .modal-footer { padding-left: 18px; padding-right: 18px; }
 }
 

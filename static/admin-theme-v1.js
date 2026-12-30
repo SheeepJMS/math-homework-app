@@ -207,6 +207,14 @@
                 cells[0].appendChild(sub);
             }
             cells[1].classList.add('av-col-hidden');
+            /* 创建时间拆成两行显示（日期 / 时间），仅改显示 */
+            var dt = cells[4] && cells[4].textContent.trim().match(/^(\S+)\s+(\S+)$/);
+            if (dt && cells[4].children.length === 0) {
+                cells[4].innerHTML = '';
+                cells[4].appendChild(document.createTextNode(dt[1]));
+                cells[4].appendChild(document.createElement('br'));
+                cells[4].appendChild(document.createTextNode(dt[2]));
+            }
         });
     })();
 
