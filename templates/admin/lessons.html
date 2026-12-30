@@ -7,6 +7,7 @@
             <div class="lesson-page-head mb-4">
                 <h2 class="card-title mb-0">课程管理</h2>
                 <div class="lesson-page-tools">
+                    <div class="theme-panel" role="group" aria-label="页面风格">
                     <form action="{{ url_for('admin_set_student_theme') }}" method="post" class="theme-switch" title="切换后学生刷新即可看到，不影响答题数据">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <span class="theme-switch-label">学生端外观</span>
@@ -24,6 +25,15 @@
                             <button type="submit" name="login_page_theme" value="v1" class="{% if login_page_theme == 'v1' %}is-active{% endif %}">设计版1</button>
                         </div>
                     </form>
+                    <form action="{{ url_for('admin_set_admin_theme') }}" method="post" class="theme-switch" title="切换后刷新后台即可看到，默认原版">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <span class="theme-switch-label">后台页面版本</span>
+                        <div class="theme-switch-pills" role="group" aria-label="后台页面版本">
+                            <button type="submit" name="admin_page_theme" value="original" class="{% if admin_page_theme != 'v1' %}is-active{% endif %}">原版</button>
+                            <button type="submit" name="admin_page_theme" value="v1" class="{% if admin_page_theme == 'v1' %}is-active{% endif %}">设计版1</button>
+                        </div>
+                    </form>
+                    </div>
                     <div class="d-flex gap-2">
                         <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#activeLessonsModal">
                             <i class="fas fa-list-check"></i> 已激活课件
@@ -388,6 +398,24 @@
     align-items: flex-end;
     gap: 10px;
 }
+.theme-panel {
+    display: flex;
+    align-items: center;
+    padding: 6px;
+    border: 1px solid #e6e8eb;
+    border-radius: 16px;
+    background: #f1f3f5;
+}
+.theme-panel .theme-switch {
+    padding: 0 10px;
+    gap: 6px;
+}
+.theme-panel .theme-switch + .theme-switch { border-left: 1px solid #d9dde1; }
+.theme-panel .theme-switch-pills {
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
 .theme-switch {
     display: flex;
     align-items: center;
@@ -432,6 +460,9 @@
         align-items: stretch;
     }
     .lesson-page-tools { align-items: stretch; }
+    .theme-panel { flex-direction: column; align-items: stretch; }
+    .theme-panel .theme-switch { padding: 8px 6px; }
+    .theme-panel .theme-switch + .theme-switch { border-left: 0; border-top: 1px solid #d9dde1; }
     .theme-switch-pills { width: 100%; }
     .theme-switch-pills button { flex: 1; }
 }

@@ -172,7 +172,9 @@
     <!-- 得分率图表 -->
     <div class="chart-container">
         <h5 class="chart-title">题目得分率走势图</h5>
-        <canvas id="successRateChart" width="400" height="200"></canvas>
+        <div style="position: relative; height: 320px;">
+            <canvas id="successRateChart"></canvas>
+        </div>
     </div>
 
     <!-- 题目得分率表格 -->
@@ -231,6 +233,7 @@
 
 <!-- 引入Chart.js -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
 
 {% block extra_js %}
 <script>
@@ -328,6 +331,4 @@ document.addEventListener('DOMContentLoaded', function() {
     console.log('题目得分率统计页面加载完成');
 });
 </script>
-{% endblock %}
-
 {% endblock %} 

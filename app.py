@@ -399,6 +399,9 @@ STUDENT_THEME_COLOR = 'color'
 LOGIN_THEME_KEY = 'login_page_theme'
 LOGIN_THEME_ORIGINAL = 'original'
 LOGIN_THEME_V1 = 'v1'
+ADMIN_THEME_KEY = 'admin_page_theme'
+ADMIN_THEME_ORIGINAL = 'original'
+ADMIN_THEME_V1 = 'v1'
 _app_setting_ready = False
 
 
@@ -444,6 +447,17 @@ def get_login_page_theme():
     return LOGIN_THEME_ORIGINAL
 
 
+def get_admin_page_theme():
+    """Read admin theme only. Missing key means original; never insert a row here."""
+    try:
+        row = AppSetting.query.get(ADMIN_THEME_KEY)
+        if row and row.value == ADMIN_THEME_V1:
+            return ADMIN_THEME_V1
+    except Exception:
+        db.session.rollback()
+    return ADMIN_THEME_ORIGINAL
+
+
 def student_template(name):
     theme = get_student_page_theme()
     if theme == STUDENT_THEME_V1:
@@ -462,9 +476,13 @@ def get_dashboard_section():
 
 @app.context_processor
 def inject_student_page_theme():
+    admin_page_theme = ADMIN_THEME_ORIGINAL
+    if request.path.startswith('/admin'):
+        admin_page_theme = get_admin_page_theme()
     return {
         'student_page_theme': get_student_page_theme(),
         'login_page_theme': get_login_page_theme(),
+        'admin_page_theme': admin_page_theme,
     }
 
 # 用户答题记录模型
@@ -1371,6 +1389,28 @@ def admin_set_login_theme():
         row.value = theme
     db.session.commit()
     flash('登录注册页版本已更新，刷新登录或注册页即可看到', 'success')
+    return redirect(url_for('admin_lessons'))
+
+
+@app.route('/admin/settings/admin-theme', methods=['POST'])
+@admin_required
+def admin_set_admin_theme():
+    theme = (request.form.get('admin_page_theme') or '').strip()
+    if theme not in (ADMIN_THEME_ORIGINAL, ADMIN_THEME_V1):
+        flash('无效的后台页面版本', 'error')
+        return redirect(url_for('admin_lessons'))
+    _ensure_app_setting_table()
+    row = AppSetting.query.get(ADMIN_THEME_KEY)
+    if row is None:
+        row = AppSetting(key=ADMIN_THEME_KEY, value=theme)
+        db.session.add(row)
+    else:
+        row.value = theme
+    db.session.commit()
+    flash('后台页面版本已更新，刷新后即可看到', 'success')
+    nxt = request.referrer or ''
+    if nxt.startswith(request.host_url) and '/admin' in nxt:
+        return redirect(nxt)
     return redirect(url_for('admin_lessons'))
 
 @app.route('/admin/users')

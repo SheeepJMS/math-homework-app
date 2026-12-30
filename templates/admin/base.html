@@ -1,6 +1,7 @@
-{% extends "base.html" %}
+{% extends ("admin/_layout_v1.html" if admin_page_theme == 'v1' else "base.html") %}
 
 {% block content %}
+{%- if admin_page_theme != 'v1' %}
 <!-- 顶部导航栏 -->
 <nav class="navbar navbar-expand-lg navbar-dark bg-primary mb-4">
     <div class="container-fluid">
@@ -74,9 +75,11 @@ document.addEventListener('DOMContentLoaded', function() {
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 });
 </script>
+{%- endif %}
 
 {% block admin_content %}{% endblock %}
 
+{% if admin_page_theme != 'v1' -%}
 <style>
 .navbar {
     box-shadow: 0 2px 4px rgba(0,0,0,0.1);
@@ -112,4 +115,5 @@ document.addEventListener('DOMContentLoaded', function() {
     color: #0d6efd;
 }
 </style>
-{% endblock %} 
+{%- endif %}
+{% endblock %}
