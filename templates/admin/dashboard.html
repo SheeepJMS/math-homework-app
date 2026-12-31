@@ -1,13 +1,6 @@
 {% extends "admin/base.html" %}
 
-{% block admin_content %}
-<div class="container">
-    <div class="row">
-        <div class="col-12">
-            <div class="card mb-4">
-                <div class="card-body">
-                    <h2 class="card-title">管理员仪表盘</h2>
-                    <div class="row mt-4">
+{% block admin_content %}{% set stats_row %}<div class="row mt-4">
                         <div class="col-md-4">
                             <div class="stats-card bg-primary text-white">
                                 <div class="stats-icon">
@@ -41,7 +34,51 @@
                                 </div>
                             </div>
                         </div>
-                    </div>
+                    </div>{% endset %}{% if admin_page_theme == 'v1' %}{% include 'admin/_dashboard_style.html' %}
+<section class="av-dash" id="avDashBoard">
+    <div class="av-dash-left">
+        <div class="av-welcome">
+            <h2>Hello, <span>{{ 'James Zeng' if current_user.username == 'admin' else current_user.username }}</span></h2>
+            <p>欢迎回来，这是今天的教学概览</p>
+            <div class="av-welcome-time">
+                <span>最近一次提交</span>
+                <strong id="avLastSubmit">—</strong>
+            </div>
+            <div class="av-welcome-art" aria-hidden="true"><i>π</i><i>√</i><i>Σ</i><i>x²</i></div>
+        </div>
+        <div id="avStatSlot">{{ stats_row }}</div>
+        <div class="av-chart-card">
+            <h3>提交正确率走势</h3>
+            <p>本页最近的提交（从旧到新）· 悬停查看学生与课程</p>
+            <div class="av-chart-box">
+                <canvas id="avRateChart" aria-label="提交正确率走势"></canvas>
+                <div class="av-chart-tip" id="avChartTip" hidden></div>
+            </div>
+        </div>
+    </div>
+    <div class="av-rings">
+        <h3 class="av-rings-title">提交质量</h3>
+        <article class="av-ring-card">
+            <div class="av-ring" id="avRingAvg"><strong>0%</strong></div>
+            <div><h3>平均正确率</h3><p>本页提交的平均值</p><span class="av-ring-chip"></span></div>
+        </article>
+        <article class="av-ring-card">
+            <div class="av-ring" id="avRingGood"><strong>0%</strong></div>
+            <div><h3>优秀占比</h3><p>正确率 ≥ 80%</p><span class="av-ring-chip"></span></div>
+        </article>
+        <article class="av-ring-card is-watch">
+            <div class="av-ring" id="avRingWatch"><strong>0%</strong></div>
+            <div><h3>需关注占比</h3><p>正确率 &lt; 60%</p><span class="av-ring-chip"></span></div>
+        </article>
+    </div>
+</section>{% endif %}
+<div class="container">
+    <div class="row">
+        <div class="col-12">
+            <div class="card mb-4{% if admin_page_theme == 'v1' %} av-merged{% endif %}">
+                <div class="card-body">
+                    <h2 class="card-title">管理员仪表盘</h2>
+                    {% if admin_page_theme != 'v1' %}{{ stats_row }}{% endif %}
                 </div>
             </div>
 
@@ -110,75 +147,5 @@
     </div>
 </div>
 
-<style>
-.stats-card {
-    padding: 20px;
-    border-radius: 10px;
-    margin-bottom: 20px;
-    display: flex;
-    align-items: center;
-}
-
-.stats-icon {
-    font-size: 2.5rem;
-    margin-right: 20px;
-}
-
-.stats-info h3 {
-    font-size: 2rem;
-    margin: 0;
-}
-
-.stats-info p {
-    margin: 0;
-    opacity: 0.8;
-}
-
-.progress {
-    background-color: rgba(0,0,0,0.1);
-}
-
-.table th {
-    border-top: none;
-}
-</style>
-{%- if admin_page_theme == 'v1' %}
-<section class="av-dash" id="avDashBoard">
-    <div class="av-dash-left">
-        <div class="av-welcome">
-            <h2>Hello, <span>{{ 'James Zeng' if current_user.username == 'admin' else current_user.username }}</span></h2>
-            <p>欢迎回来，这是今天的教学概览</p>
-            <div class="av-welcome-time">
-                <span>最近一次提交</span>
-                <strong id="avLastSubmit">—</strong>
-            </div>
-            <div class="av-welcome-art" aria-hidden="true"><i>π</i><i>√</i><i>Σ</i><i>x²</i></div>
-        </div>
-        <div id="avStatSlot"></div>
-        <div class="av-chart-card">
-            <h3>提交正确率走势</h3>
-            <p>本页最近的提交（从旧到新）· 悬停查看学生与课程</p>
-            <div class="av-chart-box">
-                <canvas id="avRateChart" aria-label="提交正确率走势"></canvas>
-                <div class="av-chart-tip" id="avChartTip" hidden></div>
-            </div>
-        </div>
-    </div>
-    <div class="av-rings">
-        <h3 class="av-rings-title">提交质量</h3>
-        <article class="av-ring-card">
-            <div class="av-ring" id="avRingAvg"><strong>0%</strong></div>
-            <div><h3>平均正确率</h3><p>本页提交的平均值</p><span class="av-ring-chip"></span></div>
-        </article>
-        <article class="av-ring-card">
-            <div class="av-ring" id="avRingGood"><strong>0%</strong></div>
-            <div><h3>优秀占比</h3><p>正确率 ≥ 80%</p><span class="av-ring-chip"></span></div>
-        </article>
-        <article class="av-ring-card is-watch">
-            <div class="av-ring" id="avRingWatch"><strong>0%</strong></div>
-            <div><h3>需关注占比</h3><p>正确率 &lt; 60%</p><span class="av-ring-chip"></span></div>
-        </article>
-    </div>
-</section>
-{% endif %}
+{% if admin_page_theme != 'v1' %}{% include 'admin/_dashboard_style.html' %}{% endif %}
 {% endblock %} 

@@ -452,6 +452,9 @@ body.admin-v1 .table thead th:first-child { border-radius: 14px 0 0 14px; }
 body.admin-v1 .table thead th:last-child { border-radius: 0 14px 14px 0; }
 body.admin-v1 .table-responsive { overflow: auto; max-height: 78vh; }
 body.admin-v1 .table-responsive.av-fits { overflow: visible; max-height: none; }
+@media (max-width: 1080px) {
+    body.admin-v1[data-av-page="admin_lessons"] .table-responsive.av-fits { overflow: auto; max-height: 78vh; }
+}
 body.admin-v1 .question-stats-table { padding: 16px; overflow: visible; }
 body.admin-v1 .av-off-search,
 body.admin-v1 .av-off-filter,

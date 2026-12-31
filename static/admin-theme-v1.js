@@ -20,10 +20,6 @@
         function remember(value) {
             try { localStorage.setItem("adminV1Collapsed", value); } catch (e) { /* 隐私模式下忽略 */ }
         }
-        try {
-            if (localStorage.getItem("adminV1Collapsed") === "1") document.body.classList.add("av-collapsed");
-        } catch (e) { /* 隐私模式下忽略 */ }
-
         if (collapse) {
             collapse.addEventListener("click", function () {
                 remember(document.body.classList.toggle("av-collapsed") ? "1" : "0");
@@ -97,14 +93,20 @@
             var rows = bodyRows(table);
             if (!rows.length || (always.indexOf(page) === -1 && rows.length < 8)) return;
 
-            var bar = document.createElement("div");
-            bar.className = "av-filter";
-            bar.innerHTML =
+            /* 课程页很长，筛选栏由模板直接输出，避免加载完才挤进来 */
+            var anchor = table.closest(".table-responsive") || table;
+            var ready = anchor.previousElementSibling;
+            var bar = ready && ready.classList.contains("av-filter") ? ready : document.createElement("div");
+            if (bar !== ready) {
+                bar.className = "av-filter";
+                bar.innerHTML =
                 '<label class="av-filter-box"><svg viewBox="0 0 24 24" aria-hidden="true">' +
                 '<circle cx="11" cy="11" r="6.2" fill="none" stroke="currentColor" stroke-width="1.8"/>' +
                 '<path d="M16 16.5 20 20.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>' +
                 '<input type="search" placeholder="筛选本表..." aria-label="筛选本表" autocomplete="off"></label>' +
                 '<span class="av-filter-count" aria-live="polite"></span>';
+                anchor.parentNode.insertBefore(bar, anchor);
+            }
             var input = bar.querySelector("input");
             var count = bar.querySelector(".av-filter-count");
 
@@ -125,8 +127,6 @@
             });
             document.addEventListener("av:filtered", refresh);
 
-            var anchor = table.closest(".table-responsive") || table;
-            anchor.parentNode.insertBefore(bar, anchor);
             refresh();
         });
     }
@@ -139,49 +139,6 @@
             box.classList.remove("av-fits");
             if (box.scrollWidth <= box.clientWidth + 1) box.classList.add("av-fits");
         });
-    }
-
-    function enhanceLessons() {
-        if (page !== "admin_lessons") return;
-        all("tr[data-lesson-id]").forEach(function (row) {
-            var titleCell = row.children[0];
-            var descCell = row.children[1];
-            var timeCell = row.children[4];
-
-            var title = document.createElement("div");
-            title.className = "av-lesson-title";
-            while (titleCell.firstChild) title.appendChild(titleCell.firstChild);
-            titleCell.appendChild(title);
-            var text = descCell.textContent.trim();
-            if (text && text !== "None") {
-                var desc = document.createElement("span");
-                desc.className = "av-lesson-desc";
-                desc.textContent = text;
-                desc.title = text;
-                titleCell.appendChild(desc);
-            }
-            descCell.classList.add("av-merged");
-
-            var parts = timeCell.textContent.trim().split(" ");
-            var time = document.createElement("span");
-            time.className = "av-time";
-            parts.forEach(function (part) {
-                var line = document.createElement("span");
-                line.textContent = part;
-                time.appendChild(line);
-            });
-            timeCell.textContent = "";
-            timeCell.appendChild(time);
-
-            var actions = row.querySelector(".lesson-actions");
-            var toggle = row.querySelector('button[onclick^="toggleLessonStatus"]');
-            if (actions && toggle) {
-                actions.classList.add("av-lesson-actions");
-                actions.appendChild(toggle);
-            }
-        });
-        var head = main.querySelector("table thead tr");
-        if (head && head.children[1]) head.children[1].classList.add("av-merged");
     }
 
     function setupSteps() {
@@ -250,15 +207,6 @@
         var board = document.getElementById("avDashBoard");
         if (!board) return;
         var container = main.querySelector(":scope > .container");
-        main.insertBefore(board, container);
-
-        var stats = container.querySelector(".stats-card");
-        if (stats) {
-            var statsRow = stats.closest(".row");
-            var oldCard = stats.closest(".card");
-            document.getElementById("avStatSlot").appendChild(statsRow);
-            if (oldCard) oldCard.classList.add("av-merged");
-        }
 
         var points = all("table tbody > tr", container).map(function (row) {
             var bar = row.querySelector(".progress-bar");
@@ -422,7 +370,6 @@
     function start() {
         setupShell();
         setupDashboard();
-        enhanceLessons();
         setupSteps();
         setupUploadPreview();
         setupSearch();
@@ -434,6 +381,6 @@
         window.addEventListener("load", fitTables);
     }
 
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
-    else start();
+    /* 脚本放在页面内容之后，内容已就绪，不必再等外部 CDN 脚本 */
+    start();
 })();

@@ -9,6 +9,7 @@
     <link href="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.1.3/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.bootcdn.net/ajax/libs/font-awesome/5.15.4/css/all.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='admin-theme-v1.css') }}">
+    <link rel="preload" as="script" href="{{ url_for('static', filename='admin-theme-v1.js') }}">
     {% block extra_css %}{% endblock %}
 </head>
 {% set ep = request.endpoint or '' %}
@@ -37,6 +38,7 @@
     'diagnostic_admin.diag_guest_detail': '访客详情'
 } %}
 <body class="admin-v1" data-av-page="{{ ep }}">
+    <script>try { if (localStorage.getItem("adminV1Collapsed") === "1") document.body.classList.add("av-collapsed"); } catch (e) {}</script>
     <div class="av-backdrop" id="avBackdrop" hidden></div>
     <aside class="av-sidebar" id="avSidebar">
         <a class="av-brand" href="{{ url_for('admin_dashboard') }}">
@@ -149,8 +151,8 @@
             {% block content %}{% endblock %}
         </main>
     </div>
-    <script src="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.1.3/js/bootstrap.bundle.min.js"></script>
     <script src="{{ url_for('static', filename='admin-theme-v1.js') }}"></script>
+    <script src="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.1.3/js/bootstrap.bundle.min.js"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>
